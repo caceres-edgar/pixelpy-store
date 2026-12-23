@@ -112,6 +112,8 @@ create table if not exists public.ig_posts (
   hidden boolean default false
 );
 
+alter table public.ig_posts add column if not exists images jsonb default '[]'::jsonb;
+
 -- Clientes que aceptaron recibir novedades por WhatsApp
 create table if not exists public.contacts (
   id text primary key default gen_random_uuid()::text,
