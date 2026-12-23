@@ -308,9 +308,9 @@
       <h3>Tus datos</h3>
       <label>Nombre y apellido<input id="co-name" required value="${esc(saved.name || "")}" autocomplete="name"></label>
       <label>Teléfono / WhatsApp<input id="co-phone" required inputmode="tel" value="${esc(saved.phone || "")}" autocomplete="tel" placeholder="0981 123 456"></label>
-      <label>Entrega<select id="co-del">${deliv.map((d, i) => `<option value="${i}">${esc(d.name)}${d.price ? " (+" + money(d.price) + ")" : ""}</option>`).join("")}</select></label>
+      <label><span class="lbl-i">${icons.pxDelivery}Entrega</span><select id="co-del">${deliv.map((d, i) => `<option value="${i}">${esc(d.name)}${d.price ? " (+" + money(d.price) + ")" : ""}</option>`).join("")}</select></label>
       <label>Dirección / referencia<textarea id="co-addr" rows="2" placeholder="Barrio, calle, referencia o link de Google Maps">${esc(saved.address || "")}</textarea></label>
-      <label>Forma de pago<select id="co-pay">${pays.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
+      <label><span class="lbl-i">${icons.pxPay}Forma de pago</span><select id="co-pay">${pays.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
       <div id="co-transfer"></div>
       <label>Notas (opcional)<textarea id="co-notes" rows="2"></textarea></label>
       <label class="check"><input type="checkbox" id="co-optin"> Quiero recibir novedades y ofertas por WhatsApp</label>
