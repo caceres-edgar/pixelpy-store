@@ -59,6 +59,15 @@
     tt = setTimeout(() => (t.className = ""), 2600);
   }
 
+  const L = (d, a) => `<svg class="lic" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="${d}"/><path class="lic-a" d="${a}"/></svg>`;
+  icons.pxStore = L("M4 8h16v13H4zM8 8V3h8v5", "M10 12.5h4v4h-4z");
+  icons.pxShop = L("M4.5 3h15L22 9H2zM4 9v12h16V9", "M10 15h4v5h-4z");
+  icons.pxChat = L("M3 4h18v13H10l-5 4v-4H3z", "M6.5 9.2h2.6v2.6h-2.6zM10.7 9.2h2.6v2.6h-2.6zM14.9 9.2h2.6v2.6h-2.6z");
+  icons.pxPanel = L("M3 3v18h18M8 17.5V13M13 17.5V9M18 17.5V9", "M16.3 4h3.4v3.4h-3.4z");
+  icons.pxCoupon = L("M2 5h20v5h-2v4h2v5H2v-5h2v-4H2zM9 15.5l6-7", "M7.5 8h3v3h-3zM13.5 13h3v3h-3z");
+  icons.pxPay = L("M2 5h20v14H2zM2 10h20", "M15.5 13h3.5v3h-3.5z");
+  icons.pxDelivery = L("M8 17h8.5M14 17V5H2v12h2M14 9h4l4 4v4h-2", "M3.8 15.5h4v4h-4zM16.2 15.5h4v4h-4z");
+  icons.tag = icons.pxCoupon;
   icons.sun = I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
   icons.moon = I('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>');
   icons.share = I('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>');
