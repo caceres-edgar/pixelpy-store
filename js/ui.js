@@ -59,14 +59,13 @@
     tt = setTimeout(() => (t.className = ""), 2600);
   }
 
-  const L = (d, a) => `<svg class="lic" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="${d}"/><path class="lic-a" d="${a}"/></svg>`;
-  icons.pxStore = L("M4 8h16v13H4zM8 8V3h8v5", "M10 12.5h4v4h-4z");
-  icons.pxShop = L("M4.5 3h15L22 9H2zM4 9v12h16V9", "M10 15h4v5h-4z");
-  icons.pxChat = L("M3 4h18v13H10l-5 4v-4H3z", "M6.5 9.2h2.6v2.6h-2.6zM10.7 9.2h2.6v2.6h-2.6zM14.9 9.2h2.6v2.6h-2.6z");
-  icons.pxPanel = L("M3 3v18h18M8 17.5V13M13 17.5V9M18 17.5V9", "M16.3 4h3.4v3.4h-3.4z");
-  icons.pxCoupon = L("M2 5h20v5h-2v4h2v5H2v-5h2v-4H2zM9 15.5l6-7", "M7.5 8h3v3h-3zM13.5 13h3v3h-3z");
-  icons.pxPay = L("M2 5h20v14H2zM2 10h20", "M15.5 13h3.5v3h-3.5z");
-  icons.pxDelivery = L("M8 17h8.5M14 17V5H2v12h2M14 9h4l4 4v4h-2", "M3.8 15.5h4v4h-4zM16.2 15.5h4v4h-4z");
+  const L = (o) => `<svg class="lic" viewBox="-2 -2 52 52" width="20" height="20" fill="none" aria-hidden="true"><g transform="translate(3.5 3.5)">${(o.s || []).map((d) => `<path class="lic-s" d="${d}"/>`).join("")}${(o.ss || []).map((d) => `<path class="lic-ss" d="${d}"/>`).join("")}</g>${o.l.map((x) => `<path stroke="currentColor" stroke-width="${Array.isArray(x) ? x[1] : 2}" d="${Array.isArray(x) ? x[0] : x}"/>`).join("")}${(o.a || []).map((d) => `<path class="lic-a" d="${d}"/>`).join("")}</svg>`;
+  icons.pxStore = L({ s: ["M9 16H39L42 43H6Z"], ss: ["M16 16V13a8 8 0 0 1 16 0V16"], l: ["M9 16H39L42 43H6Z", "M16 16V13a8 8 0 0 1 16 0V16"], a: ["M15 25H33a9 9 0 0 1-18 0Z"] });
+  icons.pxChat = L({ s: ["M10 6H38a6 6 0 0 1 6 6V28a6 6 0 0 1-6 6H22L11 43V34H10a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z"], l: ["M10 6H38a6 6 0 0 1 6 6V28a6 6 0 0 1-6 6H22L11 43V34H10a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6Z", ["M13 16H35", 2.6], ["M13 24.5H25", 2.6]] });
+  icons.pxPanel = L({ s: ["M5 27h9.5v16h-9.5z", "M19.25 17h9.5v26h-9.5z"], l: ["M5 27h9.5v16h-9.5z", "M19.25 17h9.5v26h-9.5z"], a: ["M33.5 5h9.5v38h-9.5z"] });
+  icons.pxCoupon = L({ s: ["M4 10H44V19a5 5 0 0 0 0 10V38H4V29a5 5 0 0 0 0-10Z"], l: ["M4 10H44V19a5 5 0 0 0 0 10V38H4V29a5 5 0 0 0 0-10Z", ["M31 16L17 32", 2.6]], a: ["M13.8 18.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0z", "M27.8 29.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0z"] });
+  icons.pxPay = L({ s: ["M7 9h34a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-34a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z"], l: ["M7 9h34a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-34a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z", ["M10 31H18", 2.6]], a: ["M3 16h42v6.5h-42z"] });
+  icons.pxDelivery = L({ s: ["M4 10h21a2 2 0 0 1 2 2v20a2 2 0 0 1 -2 2h-21a2 2 0 0 1 -2 -2v-20a2 2 0 0 1 2 -2z", "M30 17H38L46 26V34H30Z"], l: ["M4 10h21a2 2 0 0 1 2 2v20a2 2 0 0 1 -2 2h-21a2 2 0 0 1 -2 -2v-20a2 2 0 0 1 2 -2z", "M30 17H38L46 26V34H30Z"], a: ["M8 37a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z", "M32 37a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z"] });
   icons.tag = icons.pxCoupon;
   icons.sun = I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
   icons.moon = I('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>');
