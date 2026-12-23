@@ -65,6 +65,7 @@ window.TIENDA_SAMPLE_IG = function () {
   return [
     { id: "ig-d1", image: "img/p3.jpg", caption: "Nuevo ingreso: dispensador automático recargable 💧 Consultá por DM", created_at: ago(2), product_id: "draft-1", hidden: false },
     { id: "ig-d2", image: "img/p7.jpg", caption: "Lámpara LED con 3 tonos de luz, ideal para estudiar ✨", created_at: ago(20), product_id: "draft-2", hidden: false },
+    { id: "ig-7", image: "img/p5.jpg", images: ["img/p5.jpg", "img/p1.jpg", "img/p2.jpg"], caption: "Armá tu combo para el día a día 🎧🔋 Deslizá para ver más #tecnologia #paraguay", created_at: ago(26), product_id: "p5", hidden: false },
     { id: "ig-1", image: "img/p6.jpg", caption: "Hidrolavadora Megastar en oferta 🔥", created_at: ago(30), product_id: "p6", hidden: false },
     { id: "ig-2", image: "img/p1.jpg", caption: "Auriculares EP H132, sonido y batería para todo el día 🎧", created_at: ago(54), product_id: "p1", hidden: false },
     { id: "ig-3", image: "img/p2.jpg", caption: "Cargador portátil LUO 10.800 mAh 🔋", created_at: ago(80), product_id: "p2", hidden: false },

@@ -69,10 +69,12 @@
     const feat = visible().filter((p) => p.featured);
     let h = couponStrip();
     if (feat.length) h += `<section class="sec feat"><div class="sec-head"><h2>Destacados</h2><div class="arrows"><button class="icon-btn" data-scroll="-1" aria-label="Anterior">${icons.left}</button><button class="icon-btn" data-scroll="1" aria-label="Siguiente">${icons.right}</button></div></div><div class="carousel" id="carousel">${feat.map(card).join("")}</div></section>`;
-    const ig = igPosts.filter((x) => !x.hidden).slice(0, 8);
-    if (ig.length) h += `<section class="sec"><div class="sec-head"><h2>Lo último en Instagram</h2>${safeUrl(S.instagram) ? `<a class="btn ghost sm" href="${esc(S.instagram)}" target="_blank" rel="noopener">${icons.ig} Seguir</a>` : ""}</div>
+    const igAll = igPosts.filter((x) => !x.hidden);
+    const ig = igAll.slice(0, igAll.length >= 3 ? Math.min(9, igAll.length - (igAll.length % 3)) : igAll.length);
+    if (ig.length) h += `<section class="sec igp"><div class="igp-head">${igAvatar("igp-av")}<div class="igp-meta"><div class="igp-row"><b>${esc(igHandle())}</b>${safeUrl(S.instagram) ? `<a class="btn sm" href="${esc(S.instagram)}" target="_blank" rel="noopener">Seguir</a>` : ""}</div>
+        <p class="small"><b>${igAll.length}</b> publicaciones</p><p class="small muted">${esc(S.tagline || "Lo último en Instagram")}</p></div></div>
       ${window.DB.mode === "demo" ? `<p class="muted small sim-note">Simulación: en la tienda real estas publicaciones llegan solas desde tu Instagram.</p>` : ""}
-      <div class="ig-grid">${ig.map((x) => { const p = x.product_id && byId(x.product_id); const live = p && p.active !== false; return `<button class="ig-item" data-ig="${esc(x.id)}" aria-label="${esc(live ? p.name : "Ver en Instagram")}">${img(x.image, x.caption || "")}<span class="ig-cap">${live ? `<b>${esc(p.name)}</b> ${money(finalPrice(p))}` : esc((x.caption || "").slice(0, 60))}</span></button>`; }).join("")}</div></section>`;
+      <div class="ig-grid">${ig.map((x) => { const p = x.product_id && byId(x.product_id); const live = p && p.active !== false; const n = igImages(x).length; return `<button class="ig-item" data-ig="${esc(x.id)}" aria-label="${esc(live ? p.name : (x.caption || "Publicación").slice(0, 60))}">${img(igImages(x)[0], x.caption || "")}${n > 1 ? `<span class="ig-multi" aria-hidden="true">${IGI.multi}</span>` : ""}<span class="ig-hover">${live ? `<b>${esc(p.name)}</b><span>${money(finalPrice(p))}</span>` : `<span>Ver publicación</span>`}</span></button>`; }).join("")}</div></section>`;
     cats.filter((c) => c.active !== false).forEach((c) => {
       const list = inCat(c.id);
       if (!list.length) return;
@@ -202,6 +204,74 @@
   }
 
   // Imagen vertical (1080x1920) para el estado de WhatsApp: foto, nombre, precio y dirección de la tienda.
+  // ---------- Publicaciones estilo Instagram ----------
+  const IGS = (p) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const IGI = {
+    heart: IGS('<path d="M12 20.5s-8-4.7-8-10.7A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 8 2.5c0 6-8 10.7-8 10.7Z"/>'),
+    chat: IGS('<path d="M20.5 12a8.5 8.5 0 1 1-3.3-6.7A8.4 8.4 0 0 1 20.5 12Zm0 0V21l-3.6-2.3"/>'),
+    send: IGS('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>'),
+    save: IGS('<path d="M6 3h12v18l-6-4.5L6 21Z"/>'),
+    multi: '<svg viewBox="0 0 24 24" width="20" height="20" fill="#fff" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-1V8a3 3 0 0 0-3-3H6a2 2 0 0 1 2-2Z"/><rect x="3" y="7" width="13" height="14" rx="2"/></svg>'
+  };
+  const waLink = (t) => `https://wa.me/${waNum()}?text=${encodeURIComponent(t)}`;
+  const igImages = (x) => { const l = (Array.isArray(x.images) ? x.images : []).filter(safeUrl); return l.length ? l : [x.image]; };
+  const igHandle = () => { const m = String(S.instagram || "").match(/instagram\.com\/([A-Za-z0-9._]+)/); return m ? m[1] : (S.name || "tienda").toLowerCase().replace(/[^a-z0-9._]/g, ""); };
+  const igAvatar = (cls) => `<span class="${cls}">${safeUrl(S.logo) ? `<img src="${esc(safeUrl(S.logo))}" alt="">` : esc((S.name || "?").slice(0, 1))}</span>`;
+  const igAgo = (d) => { const m = Math.max(1, Math.round((Date.now() - new Date(d)) / 60000)); if (m < 60) return `hace ${m} min`; const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`; const dd = Math.round(h / 24); return dd < 7 ? `hace ${dd} ${dd === 1 ? "día" : "días"}` : new Date(d).toLocaleDateString("es-PY", { day: "numeric", month: "long" }); };
+  const igLiked = () => { try { return JSON.parse(localStorage.getItem("tienda_ig_likes") || "[]"); } catch (e) { return []; } };
+  const igCaption = (t) => esc(t).replace(/(^|\s)([#@][\wáéíóúñ.]+)/gi, '$1<span class="ig-tag">$2</span>');
+
+  function openIgPost(id) {
+    const list = igPosts.filter((x) => !x.hidden);
+    let i = Math.max(0, list.findIndex((x) => x.id === id)), slide = 0;
+    const m = modal(`<div class="igv" id="igv"></div>`, { wide: true });
+    m.el.classList.add("ig-overlay");
+    const render = () => {
+      const x = list[i], p = x.product_id && byId(x.product_id), live = p && p.active !== false, imgs = igImages(x), liked = igLiked().includes(x.id);
+      slide = Math.min(slide, imgs.length - 1);
+      m.q("#igv").innerHTML = `
+        <div class="igv-media" id="igv-media">
+          <div class="igv-track" style="transform:translateX(${-slide * 100}%)">${imgs.map((u) => `<div class="igv-slide">${img(u, x.caption || "")}</div>`).join("")}</div>
+          ${imgs.length > 1 ? `${slide > 0 ? `<button class="igv-sl l" data-sl="-1" aria-label="Foto anterior">${icons.left}</button>` : ""}${slide < imgs.length - 1 ? `<button class="igv-sl r" data-sl="1" aria-label="Foto siguiente">${icons.right}</button>` : ""}<div class="igv-dots">${imgs.map((_, k) => `<i${k === slide ? ' class="on"' : ""}></i>`).join("")}</div>` : ""}
+        </div>
+        <div class="igv-side">
+          <div class="igv-head">${igAvatar("igv-av")}<b>${esc(igHandle())}</b>${safeUrl(S.instagram) ? `<a class="igv-follow" href="${esc(S.instagram)}" target="_blank" rel="noopener">Seguir</a>` : ""}<button class="icon-btn plain igv-x" data-close aria-label="Cerrar">${icons.x}</button></div>
+          <div class="igv-body"><p class="igv-cap"><b>${esc(igHandle())}</b> ${igCaption(x.caption || "")}</p><p class="igv-time">${igAgo(x.created_at)}</p>
+            ${window.DB.mode === "demo" ? `<p class="muted small">Publicación simulada.</p>` : ""}</div>
+          <div class="igv-acts"><button class="igv-a${liked ? " on" : ""}" id="igv-like" aria-label="Me gusta" aria-pressed="${liked}">${IGI.heart}</button>
+            <a class="igv-a" href="${esc(waLink(`Hola! Vi esta publicación: ${(x.caption || "").slice(0, 80)}`))}" target="_blank" rel="noopener" aria-label="Consultar por WhatsApp">${IGI.chat}</a>
+            <button class="igv-a" id="igv-share" aria-label="Compartir">${IGI.send}</button>
+            ${safeUrl(x.permalink) ? `<a class="igv-a end" href="${esc(x.permalink)}" target="_blank" rel="noopener" aria-label="Ver en Instagram">${icons.ig}</a>` : ""}</div>
+          ${live ? `<div class="igv-prod">${img((p.images || [])[0], p.name, "igv-pth")}<div><b>${esc(p.name)}</b><span>${money(finalPrice(p))}</span></div><button class="btn sm" id="igv-buy">Ver producto</button></div>` : `<div class="igv-prod none"><span class="muted small">Pronto en la tienda. Consultá por WhatsApp.</span></div>`}
+        </div>
+        ${i > 0 ? `<button class="igv-nav l" data-nav="-1" aria-label="Publicación anterior">${icons.left}</button>` : ""}
+        ${i < list.length - 1 ? `<button class="igv-nav r" data-nav="1" aria-label="Publicación siguiente">${icons.right}</button>` : ""}`;
+    };
+    const go = (d) => { const n = i + d; if (n < 0 || n >= list.length) return; i = n; slide = 0; render(); };
+    const sl = (d) => { const n = slide + d; if (n < 0 || n >= igImages(list[i]).length) return; slide = n; render(); };
+    m.el.addEventListener("click", async (e) => {
+      const nv = e.target.closest("[data-nav]"); if (nv) { go(Number(nv.dataset.nav)); return; }
+      const s2 = e.target.closest("[data-sl]"); if (s2) { sl(Number(s2.dataset.sl)); return; }
+      if (e.target.closest("#igv-like")) { const x = list[i], l = igLiked(), k = l.indexOf(x.id); k < 0 ? l.push(x.id) : l.splice(k, 1); localStorage.setItem("tienda_ig_likes", JSON.stringify(l)); render(); return; }
+      if (e.target.closest("#igv-buy")) { const x = list[i]; m.close(); openProduct(x.product_id); return; }
+      if (e.target.closest("#igv-share")) {
+        const x = list[i], link = location.origin + location.pathname + (x.product_id && byId(x.product_id) && byId(x.product_id).active !== false ? "#producto-" + x.product_id : "");
+        if (navigator.share) { try { await navigator.share({ text: (x.caption || "").slice(0, 120), url: link }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
+        try { await navigator.clipboard.writeText(link); toast("Link copiado"); } catch (er) { toast("No se pudo copiar el link", true); }
+      }
+    });
+    m.el.addEventListener("dblclick", (e) => { if (e.target.closest("#igv-media") && !igLiked().includes(list[i].id)) m.q("#igv-like").click(); });
+    const onKey = (e) => { if (!document.body.contains(m.el)) { document.removeEventListener("keydown", onKey); return; } if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+    document.addEventListener("keydown", onKey);
+    let sx = null, sy = null;
+    m.el.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    m.el.addEventListener("touchend", (e) => {
+      if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; const onMedia = e.target.closest("#igv-media"); sx = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { if (onMedia && igImages(list[i]).length > 1) { const before = slide; sl(dx < 0 ? 1 : -1); if (before !== slide) return; } go(dx < 0 ? 1 : -1); }
+    }, { passive: true });
+    render();
+  }
+
   async function storyImage(p, link) {
     const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d");
@@ -410,9 +480,7 @@
       if (o) { openProduct(o.dataset.open); return; }
       const ig = e.target.closest("[data-ig]");
       if (ig) {
-        const x = igPosts.find((y) => y.id === ig.dataset.ig), pr = x && x.product_id && byId(x.product_id);
-        if (pr && pr.active !== false) openProduct(pr.id);
-        else if (x && safeUrl(x.permalink || S.instagram)) window.open(x.permalink || S.instagram, "_blank", "noopener");
+        openIgPost(ig.dataset.ig);
         return;
       }
       if (e.target.closest("#cart-btn")) openCart();

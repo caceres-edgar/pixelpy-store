@@ -33,7 +33,7 @@
 
   // ---------- MODO DEMO ----------
   function LocalDB() {
-    const KEY = "tienda_demo_v4";
+    const KEY = "tienda_demo_v5";
     let mem = null;
     const load = () => {
       if (mem) return mem;
