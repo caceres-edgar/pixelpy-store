@@ -68,7 +68,7 @@
     }
     const feat = visible().filter((p) => p.featured);
     let h = couponStrip();
-    if (feat.length) h += `<section class="sec feat"><div class="sec-head"><h2>Destacados</h2><div class="arrows"><button class="icon-btn" data-scroll="-1" aria-label="Anterior">${icons.left}</button><button class="icon-btn" data-scroll="1" aria-label="Siguiente">${icons.right}</button></div></div><div class="carousel" id="carousel">${feat.map(card).join("")}</div></section>`;
+    if (feat.length) { const seen = storySeen(); h += `<section class="sec stories" aria-label="Destacados"><h2 class="sr-only">Destacados</h2><div class="st-row">${feat.map((p, k) => `<button class="st-b${seen.includes(p.id) ? " seen" : ""}" data-story="${k}" aria-label="Ver destacado: ${esc(p.name)}"><span class="st-ring">${img(p.images && p.images[0], p.name)}</span>${off(p) ? `<i class="st-off">-${off(p)}%</i>` : ""}<span class="st-name">${esc(p.name.split(/\s+/).slice(0, 2).join(" "))}</span></button>`).join("")}</div></section>`; }
     const igAll = igPosts.filter((x) => !x.hidden);
     const ig = igAll.slice(0, igAll.length >= 3 ? Math.min(9, igAll.length - (igAll.length % 3)) : igAll.length);
     if (ig.length) h += `<section class="sec igp"><div class="igp-head">${igAvatar("igp-av")}<div class="igp-meta"><div class="igp-row"><b>${esc(igHandle())}</b>${safeUrl(S.instagram) ? `<a class="btn sm" href="${esc(S.instagram)}" target="_blank" rel="noopener">Seguir</a>` : ""}</div>
@@ -204,6 +204,54 @@
   }
 
   // Imagen vertical (1080x1920) para el estado de WhatsApp: foto, nombre, precio y dirección de la tienda.
+  // ---------- Destacados estilo historias ----------
+  const storySeen = () => { try { return JSON.parse(localStorage.getItem("tienda_story_seen") || "[]"); } catch (e) { return []; } };
+  function openStories(start) {
+    const list = visible().filter((p) => p.featured);
+    if (!list.length) return;
+    const DUR = 5000;
+    let i = start, t0 = 0, acc = 0, paused = false, raf = 0, holdT = 0, held = false;
+    const m = modal(`<div class="stv" id="stv"></div>`, { onClose: () => { cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", vis); const sn = storySeen(); root.querySelectorAll("[data-story]").forEach((b) => b.classList.toggle("seen", sn.includes(list[Number(b.dataset.story)] && list[Number(b.dataset.story)].id))); } });
+    m.el.classList.add("st-overlay");
+    const mark = (id) => { const l = storySeen(); if (!l.includes(id)) { l.push(id); localStorage.setItem("tienda_story_seen", JSON.stringify(l)); } };
+    const render = () => {
+      const p = list[i], o = off(p), out = soldOut(p), simple = !(p.variants || []).length;
+      mark(p.id);
+      m.q("#stv").innerHTML = `
+        <div class="stv-bars">${list.map((_, k) => `<span><i style="width:${k < i ? 100 : 0}%"${k === i ? ' id="stv-cur"' : ""}></i></span>`).join("")}</div>
+        <div class="stv-head">${igAvatar("igv-av")}<b>${esc(S.name)}</b><span class="stv-sub">Destacado</span><button class="stv-x" data-close aria-label="Cerrar">${icons.x}</button></div>
+        <div class="stv-media" style="--bgimg:url('${esc(safeUrl(p.images && p.images[0]) ? new URL(safeUrl(p.images[0]), location.href).href : "")}')">${img(p.images && p.images[0], p.name)}</div>
+        <button class="stv-tap l" data-st="-1" aria-label="Anterior"></button><button class="stv-tap r" data-st="1" aria-label="Siguiente"></button>
+        <div class="stv-info">${o ? `<span class="stv-off">${o}% OFF</span>` : ""}<h3>${esc(p.name)}</h3>
+          <p class="stv-price">${o ? `<s>${money(p.price)}</s> ` : ""}<b>${money(finalPrice(p))}</b></p>
+          <div class="stv-acts">${out ? `<span class="pill out">Agotado</span>` : simple ? `<button class="btn" id="stv-add">${icons.cart} Agregar</button>` : ""}<button class="btn ${out || simple ? "ghost" : ""}" id="stv-open">Ver producto</button></div></div>`;
+      t0 = performance.now(); acc = 0;
+    };
+    const go = (d) => { const n = i + d; if (n < 0) { t0 = performance.now(); acc = 0; return; } if (n >= list.length) { m.close(); return; } i = n; render(); };
+    const tick = (now) => {
+      if (!document.body.contains(m.el)) return;
+      if (!paused) { const pr = Math.min(1, (acc + now - t0) / DUR); const c = m.q("#stv-cur"); if (c) c.style.width = pr * 100 + "%"; if (pr >= 1) go(1); }
+      raf = requestAnimationFrame(tick);
+    };
+    const pause = () => { if (!paused) { acc += performance.now() - t0; paused = true; } };
+    const resume = () => { if (paused) { t0 = performance.now(); paused = false; } };
+    const vis = () => (document.hidden ? pause() : resume());
+    document.addEventListener("visibilitychange", vis);
+    m.el.addEventListener("pointerdown", (e) => { if (!e.target.closest(".stv-tap,.stv-media")) return; held = false; holdT = setTimeout(() => { held = true; pause(); }, 250); });
+    m.el.addEventListener("pointerup", () => { clearTimeout(holdT); if (held) resume(); });
+    m.el.addEventListener("click", (e) => {
+      const tp = e.target.closest("[data-st]"); if (tp) { if (held) { held = false; return; } go(Number(tp.dataset.st)); return; }
+      if (e.target.closest("#stv-add")) { addToCart(list[i].id); return; }
+      if (e.target.closest("#stv-open")) { const id = list[i].id; m.close(); openProduct(id); }
+    });
+    const onKey = (e) => { if (!document.body.contains(m.el)) { document.removeEventListener("keydown", onKey); return; } if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); if (e.key === " ") { e.preventDefault(); paused ? resume() : pause(); } };
+    document.addEventListener("keydown", onKey);
+    let sx = null, sy = null;
+    m.el.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    m.el.addEventListener("touchend", (e) => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (dy > 90 && Math.abs(dy) > Math.abs(dx)) m.close(); else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { held = true; go(dx < 0 ? 1 : -1); setTimeout(() => (held = false), 0); } }, { passive: true });
+    render(); raf = requestAnimationFrame(tick);
+  }
+
   // ---------- Publicaciones estilo Instagram ----------
   const IGS = (p) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const IGI = {
@@ -478,6 +526,8 @@
       if (sc) { const c = root.querySelector("#carousel"); c.scrollBy({ left: Number(sc.dataset.scroll) * c.clientWidth * 0.8, behavior: "smooth" }); return; }
       const o = e.target.closest("[data-open]");
       if (o) { openProduct(o.dataset.open); return; }
+      const st = e.target.closest("[data-story]");
+      if (st) { openStories(Number(st.dataset.story)); return; }
       const ig = e.target.closest("[data-ig]");
       if (ig) {
         openIgPost(ig.dataset.ig);
