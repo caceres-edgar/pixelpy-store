@@ -325,6 +325,9 @@ begin
 
   select x into d from jsonb_array_elements(coalesce(st -> 'delivery', '[]'::jsonb)) x where x ->> 'name' = p ->> 'delivery' limit 1;
   if d is null and jsonb_array_length(coalesce(st -> 'delivery', '[]'::jsonb)) > 0 then raise exception 'Elegí una forma de entrega'; end if;
+  if coalesce(p ->> 'delivery', '') !~* 'retir|pick ?up' and coalesce(trim(p #>> '{customer,address}'), '') = '' then
+    raise exception 'Escribí la dirección de entrega';
+  end if;
   deliv_price := coalesce((d ->> 'price')::bigint, 0);
   if free_ship or (coalesce((st ->> 'free_shipping_min')::bigint, 0) > 0 and sub - disc >= (st ->> 'free_shipping_min')::bigint) then deliv_price := 0; end if;
 
@@ -375,3 +378,6 @@ end $$;
 drop trigger if exists orders_restock on public.orders;
 create trigger orders_restock after update of status on public.orders for each row execute function public.restock_on_cancel();
 revoke all on function public.restock_on_cancel() from public, anon, authenticated;
+
+-- El estado "preparando" ya no existe: esos pedidos pasan a "confirmado" (su historial no cambia).
+update public.orders set status = 'confirmado' where status = 'preparando';
