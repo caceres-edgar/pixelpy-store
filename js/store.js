@@ -1,7 +1,7 @@
 // Tienda pública
 (function () {
   const { esc, num, safeUrl, icons, modal, toast } = window.UI;
-  const { finalPrice, off, variants, stockOf, soldOut, endsIn, evalCoupon } = window.Shop;
+  const { finalPrice, off, variants, stockOf, soldOut, endsIn, evalCoupon, needsAddress } = window.Shop;
   let S, cats, prods, pubCoupons = [], igPosts = [], root;
   let view = "all", query = "";
   let cart = [], coupon = null;
@@ -67,22 +67,19 @@
       return `<section class="sec"><h2>${esc(c ? c.name : "")}</h2>${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<p class="muted">No hay productos en esta categoría.</p>`}</section>`;
     }
     const feat = visible().filter((p) => p.featured);
-    let h = couponStrip();
+    let h = `<p class="how">Agregá productos, completá tus datos y enviá tu pedido por <b>WhatsApp</b>.</p>`;
     if (feat.length) { const seen = storySeen(); h += `<section class="sec stories" aria-label="Destacados"><h2 class="sr-only">Destacados</h2><div class="st-row">${feat.map((p, k) => `<button class="st-b${seen.includes(p.id) ? " seen" : ""}" data-story="${k}" aria-label="Ver destacado: ${esc(p.name)}"><span class="st-ring">${img(p.images && p.images[0], p.name)}</span>${off(p) ? `<i class="st-off">-${off(p)}%</i>` : ""}<span class="st-name">${esc(p.name.split(/\s+/).slice(0, 2).join(" "))}</span></button>`).join("")}</div></section>`; }
+    h += couponStrip();
+    const list = visible();
+    if (list.length) h += `<section class="sec"><h2>Productos</h2><div class="rows">${list.map(rowCard).join("")}</div></section>`;
+    else h += `<p class="muted pad">Todavía no hay productos.</p>`;
     const igAll = igPosts.filter((x) => !x.hidden);
     const ig = igAll.slice(0, igAll.length >= 3 ? Math.min(9, igAll.length - (igAll.length % 3)) : igAll.length);
     if (ig.length) h += `<section class="sec igp"><div class="igp-head">${igAvatar("igp-av")}<div class="igp-meta"><div class="igp-row"><b>${esc(igHandle())}</b>${safeUrl(S.instagram) ? `<a class="btn sm" href="${esc(S.instagram)}" target="_blank" rel="noopener">Seguir</a>` : ""}</div>
         <p class="small"><b>${igAll.length}</b> publicaciones</p><p class="small muted">${esc(S.tagline || "Lo último en Instagram")}</p></div></div>
       ${window.DB.mode === "demo" ? `<p class="muted small sim-note">Simulación: en la tienda real estas publicaciones llegan solas desde tu Instagram.</p>` : ""}
       <div class="ig-grid">${ig.map((x) => { const p = x.product_id && byId(x.product_id); const live = p && p.active !== false; const n = igImages(x).length; return `<button class="ig-item" data-ig="${esc(x.id)}" aria-label="${esc(live ? p.name : (x.caption || "Publicación").slice(0, 60))}">${img(igImages(x)[0], x.caption || "")}${n > 1 ? `<span class="ig-multi" aria-hidden="true">${IGI.multi}</span>` : ""}<span class="ig-hover">${live ? `<b>${esc(p.name)}</b><span>${money(finalPrice(p))}</span>` : `<span>Ver publicación</span>`}</span></button>`; }).join("")}</div></section>`;
-    cats.filter((c) => c.active !== false).forEach((c) => {
-      const list = inCat(c.id);
-      if (!list.length) return;
-      h += `<section class="sec"><div class="sec-head"><h2>${esc(c.name)}</h2><button class="icon-btn" data-view="${esc(c.id)}" aria-label="Ver ${esc(c.name)}">${icons.right}</button></div><div class="rows">${list.map(rowCard).join("")}</div></section>`;
-    });
-    const loose = visible().filter((p) => !(p.category_ids || []).some((id) => cats.find((c) => c.id === id && c.active !== false)));
-    if (loose.length) h += `<section class="sec"><h2>Más productos</h2><div class="rows">${loose.map(rowCard).join("")}</div></section>`;
-    return h || `<p class="muted pad">Todavía no hay productos.</p>`;
+    return h;
   }
 
   function socials() {
@@ -111,6 +108,7 @@
       <nav class="chips-bar"><div class="wrap chips" id="chips">${chips()}</div></nav>
       <main class="wrap" id="store-body">${body()}</main>
       <footer class="foot"><div class="wrap foot-in">${window.UI.logoImgs(S, "foot-logo")}<div><b>${esc(S.name)}</b>${S.address ? `<div class="muted small">${esc(S.address)}</div>` : ""}${S.schedule ? `<div class="muted small">${esc(S.schedule)}</div>` : ""}</div><div class="soc">${socials()}</div></div></footer>
+      <button class="cart-bar" id="cart-bar" hidden></button>
       ${window.DB.mode === "demo" ? `<a class="admin-fab" href="#admin">Panel admin (demo)</a>` : ""}`;
     updateCartBadge();
   }
@@ -125,6 +123,12 @@
     const n = cart.reduce((a, i) => a + i.qty, 0);
     const el = document.getElementById("cart-count");
     if (el) { el.textContent = n || ""; el.style.display = n ? "" : "none"; }
+    const bar = document.getElementById("cart-bar");
+    if (!bar) return;
+    const lines = cartLines(), units = lines.reduce((a, l) => a + l.qty, 0);
+    bar.hidden = !units;
+    document.body.classList.toggle("has-cart", units > 0);
+    if (units) bar.innerHTML = `${icons.cart}<span>${units} ${units === 1 ? "producto" : "productos"} · <b>${money(lines.reduce((a, l) => a + finalPrice(l.p) * l.qty, 0))}</b></span><strong>Ver carrito</strong>`;
   }
 
   function addToCart(id, qty = 1, variant = "") {
@@ -427,7 +431,7 @@
       <label>Nombre y apellido<input id="co-name" required value="${esc(saved.name || "")}" autocomplete="name"></label>
       <label>Teléfono / WhatsApp<input id="co-phone" required inputmode="tel" value="${esc(saved.phone || "")}" autocomplete="tel" placeholder="0981 123 456"></label>
       <label><span class="lbl-i">${icons.pxDelivery}Entrega</span><select id="co-del">${deliv.map((d, i) => `<option value="${i}">${esc(d.name)}${d.price ? " (+" + money(d.price) + ")" : ""}</option>`).join("")}</select></label>
-      <label>Dirección / referencia<textarea id="co-addr" rows="2" placeholder="Barrio, calle, referencia o link de Google Maps">${esc(saved.address || "")}</textarea></label>
+      <label id="co-addr-l">Dirección / referencia<textarea id="co-addr" rows="2" maxlength="300" placeholder="Barrio, calle, referencia o link de Google Maps">${esc(saved.address || "")}</textarea></label>
       <label><span class="lbl-i">${icons.pxPay}Forma de pago</span><select id="co-pay">${pays.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
       <div id="co-transfer"></div>
       <label>Notas (opcional)<textarea id="co-notes" rows="2"></textarea></label>
@@ -437,8 +441,11 @@
       <button class="btn block wa-btn" id="co-send">${icons.wa} Enviar pedido por WhatsApp</button>
     </form>`;
     let T;
+    const addr = m.q("#co-addr");
+    addr.addEventListener("input", () => addr.setCustomValidity(""));
     const upd = async () => {
       const d = deliv[m.q("#co-del").value];
+      m.q("#co-addr-l").hidden = !needsAddress(d); addr.required = needsAddress(d);
       T = await totals(lines, d, null);
       m.q("#co-sum").innerHTML = `<div class="sum sm"><span>Subtotal</span><span>${money(T.sub)}</span></div>
         ${T.disc ? `<div class="sum sm ok"><span>Cupón ${esc(coupon.code)}</span><span>− ${money(T.disc)}</span></div>` : ""}
@@ -451,10 +458,11 @@
     m.q("#back").addEventListener("click", () => { m.close(); openCart(); });
     m.q("#co").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const btn = m.q("#co-send"); btn.disabled = true;
       const d = deliv[m.q("#co-del").value];
-      const customer = { name: m.q("#co-name").value.trim(), phone: m.q("#co-phone").value.trim(), address: m.q("#co-addr").value.trim(), payment: m.q("#co-pay").value, delivery: d.name };
-      try { localStorage.setItem("tienda_customer", JSON.stringify({ name: customer.name, phone: customer.phone, address: customer.address })); } catch (er) {}
+      if (needsAddress(d) && !addr.value.trim()) { addr.setCustomValidity("Escribí la dirección de entrega"); addr.reportValidity(); return; }
+      const btn = m.q("#co-send"); btn.disabled = true;
+      const customer = { name: m.q("#co-name").value.trim(), phone: m.q("#co-phone").value.trim(), address: needsAddress(d) ? addr.value.trim() : "", payment: m.q("#co-pay").value, delivery: d.name };
+      try { localStorage.setItem("tienda_customer", JSON.stringify({ name: customer.name, phone: customer.phone, address: customer.address || saved.address || "" })); } catch (er) {}
       if (coupon) {
         const usage = await window.DB.couponUsage(coupon.code, customer.phone);
         T = await totals(lines, d, usage);
@@ -504,16 +512,6 @@
       <div class="soc big">${socials()}</div></div>`);
   }
 
-  function welcome() {
-    let seen = false;
-    try { seen = localStorage.getItem("tienda_welcome") === "1"; } catch (e) {}
-    if (seen || S.welcome === false || location.hash.startsWith("#producto-")) return;
-    modal(`<button class="icon-btn close" data-close aria-label="Cerrar">${icons.x}</button><div class="pad welcome">
-      <h2>Enviá tu pedido por <span class="wa-tag">WhatsApp</span></h2>
-      <ol><li>Agregá productos a tu carrito</li><li>Completá tus datos</li><li>Dale a "Enviar" y recibimos tu pedido</li></ol>
-      <button class="btn block" data-close>Empezar</button></div>`, { onClose: () => { try { localStorage.setItem("tienda_welcome", "1"); } catch (e) {} } });
-  }
-
   function bind() {
     root.addEventListener("click", async (e) => {
       const add = e.target.closest("[data-add]");
@@ -533,7 +531,7 @@
         openIgPost(ig.dataset.ig);
         return;
       }
-      if (e.target.closest("#cart-btn")) openCart();
+      if (e.target.closest("#cart-btn, #cart-bar")) openCart();
       if (e.target.closest("#search-btn")) openSearch();
       if (e.target.closest("#info-btn")) openInfo();
     });
@@ -547,7 +545,6 @@
       [S, cats, prods, pubCoupons, igPosts] = await Promise.all([window.DB.getSettings(), window.DB.listCategories(), window.DB.listProducts(), window.DB.publicCoupons().catch(() => []), window.DB.listIgPosts().catch(() => [])]);
       render();
       bind();
-      welcome();
       this.onHash();
     },
     onHash() { const h = location.hash; if (h.startsWith("#producto-") && root) openProduct(h.slice(10)); }

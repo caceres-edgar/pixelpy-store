@@ -11,7 +11,7 @@
   const PAGE = 15;
 
   const STATUSES = [
-    ["nuevo", "Nuevo"], ["confirmado", "Confirmado"], ["preparando", "Preparando"],
+    ["nuevo", "Nuevo"], ["confirmado", "Confirmado"],
     ["enviado", "Enviado"], ["entregado", "Entregado"], ["cancelado", "Cancelado"]
   ];
   const stLabel = (s) => (STATUSES.find((x) => x[0] === s) || [s, s])[1];
@@ -35,6 +35,8 @@
     instagram: icons.ig.replace('width="20" height="20"', 'width="18" height="18"'),
     out: I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
     menu: I('<path d="M3 6h18M3 12h18M3 18h18"/>'),
+    hist: I('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>'),
+    tools: I('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
     dl: I('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
     ul: I('<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>')
   };
@@ -75,13 +77,23 @@
   }
 
   // ---------- SHELL ----------
-  const NAV = [
-    ["General", [["resumen", "Resumen"], ["pedidos", "Pedidos"], ["clientes", "Clientes"], ["contactos", "Contactos"]]],
-    ["Catálogo", [["productos", "Productos"], ["instagram", "Nuevos de Instagram"], ["inventario", "Inventario"], ["categorias", "Categorías"], ["cupones", "Cupones"]]],
-    ["Análisis", [["reportes", "Reportes"]]],
-    ["Tienda", [["ajustes", "Ajustes"]]]
-  ];
-  const TITLES = { contactos: "Contactos", instagram: "Nuevos de Instagram", resumen: "Resumen", pedidos: "Pedidos", clientes: "Clientes", productos: "Productos", inventario: "Inventario", categorias: "Categorías", cupones: "Cupones", reportes: "Reportes", ajustes: "Ajustes" };
+  const NAV = [["resumen", "Inicio"], ["pedidos", "Pedidos"], ["productos", "Productos"], ["clientes", "Clientes"], ["cupones", "Cupones"], ["instagram", "Instagram"], ["reportes", "Reportes"], ["ajustes", "Ajustes"]];
+  const MAIN_TABS = ["resumen", "pedidos", "productos"];
+  // Vistas que viven dentro de otra sección
+  const PARENT = { inventario: "productos", categorias: "productos", contactos: "clientes" };
+  const sectionOf = (t) => PARENT[t] || t;
+  const VIEWS = {
+    productos: [["productos", "Productos"], ["inventario", "Stock"], ["categorias", "Categorías"]],
+    clientes: [["clientes", "Todos"], ["contactos", "Aceptan novedades"]]
+  };
+  const viewTabs = () => `<div class="seg views">${VIEWS[sectionOf(tab)].map(([id, n]) => `<button data-view-tab="${id}" class="${tab === id ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const badge = (id) => {
+    const nNew = orders.filter((o) => o.status === "nuevo").length, nLow = lowStock().length;
+    if (id === "pedidos" && nNew) return `<i class="nbadge">${nNew}</i>`;
+    if (id === "productos" && nLow) return `<i class="nbadge warn" title="Productos con stock bajo">${nLow}</i>`;
+    if (id === "instagram" && drafts.length) return `<i class="nbadge">${drafts.length}</i>`;
+    return "";
+  };
   async function mountPanel() {
     root.innerHTML = `<div class="adm">
       <aside class="side-nav" id="sn">
@@ -90,36 +102,62 @@
         <div class="sn-foot">${DB.mode === "demo" ? `<span class="pill-demo">Modo demo</span>` : ""}
           <a class="sn-link" href="#">${NI.store}<span>Ver tienda</span></a><button class="sn-link" id="logout">${NI.out}<span>Salir</span></button></div>
       </aside>
-      <div class="sn-scrim" id="sn-scrim"></div>
       <div class="adm-body">
-        <header class="topbar"><button class="icon-btn only-m" id="sn-open" aria-label="Menú">${NI.menu}</button><h1 id="tb-title"></h1>
+        <header class="topbar"><h1 id="tb-title"></h1>
           <div class="gsearch"><span>${icons.search}</span><input id="gs" type="search" placeholder="Buscar pedidos, productos, clientes…  ( / )" autocomplete="off"><div class="gs-res" id="gs-res" hidden></div></div>
           ${UI.themeBtn()}
           <button class="btn sm" id="tb-new">${icons.plus}<span class="hide-m">Nuevo producto</span></button></header>
         <main class="adm-main" id="a-main"><p class="muted">Cargando…</p></main>
-      </div></div>`;
+      </div>
+      <nav class="tabbar" id="tabbar" aria-label="Secciones"></nav></div>`;
     root.querySelector("#logout").addEventListener("click", async () => { await DB.logout(); loginView(); });
-    root.querySelector("#sn-nav").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { go(b.dataset.tab); } });
-    const sn = root.querySelector("#sn");
-    root.querySelector("#sn-open").addEventListener("click", () => sn.classList.add("open"));
-    root.querySelector("#sn-scrim").addEventListener("click", () => sn.classList.remove("open"));
+    ["#sn-nav", "#tabbar"].forEach((x) => root.querySelector(x).addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); }));
+    root.querySelector("#a-main").addEventListener("click", (e) => { const b = e.target.closest("[data-view-tab]"); if (b) go(b.dataset.viewTab); });
     root.querySelector("#tb-new").addEventListener("click", () => editProduct(null));
     globalSearch();
     await reload();
     draw();
   }
-  function go(t) { tab = t; root.querySelector("#sn").classList.remove("open"); draw(); root.querySelector(".adm-main").scrollTop = 0; window.scrollTo(0, 0); }
+  function go(t) { tab = t; draw(); root.querySelector(".adm-main").scrollTop = 0; window.scrollTo(0, 0); }
   async function reload() {
     let all;
     [S, cats, all, orders, coupons, igPosts, contacts] = await Promise.all([DB.getSettings(), DB.listCategories(), DB.listProducts(), DB.listOrders(), DB.listCoupons(), DB.listIgPosts().catch(() => []), DB.listContacts().catch(() => [])]);
+    // Pedidos viejos en "preparando" (estado que ya no existe) se muestran como confirmados.
+    orders.forEach((o) => { if (o.status === "preparando") o.status = "confirmado"; });
     drafts = all.filter((p) => p.ig_draft); prods = all.filter((p) => !p.ig_draft);
   }
   function draw() {
-    const nNew = orders.filter((o) => o.status === "nuevo").length, nLow = lowStock().length;
-    root.querySelector("#sn-nav").innerHTML = NAV.map(([g, items]) => `<div class="sn-group"><span>${g}</span>${items.map(([id, n]) => `<button class="sn-link${tab === id ? " on" : ""}" data-tab="${id}">${NI[id]}<span>${n}</span>${id === "pedidos" && nNew ? `<i class="nbadge">${nNew}</i>` : id === "inventario" && nLow ? `<i class="nbadge warn">${nLow}</i>` : id === "instagram" && drafts.length ? `<i class="nbadge">${drafts.length}</i>` : ""}</button>`).join("")}</div>`).join("");
-    root.querySelector("#tb-title").textContent = TITLES[tab];
+    const sec = sectionOf(tab);
+    root.querySelector("#sn-nav").innerHTML = NAV.map(([id, n]) => `<button class="sn-link${sec === id ? " on" : ""}" data-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}</button>`).join("");
+    const inMore = !MAIN_TABS.includes(sec);
+    root.querySelector("#tabbar").innerHTML = NAV.filter(([id]) => MAIN_TABS.includes(id)).map(([id, n]) => `<button data-tab="${id}" class="${sec === id ? "on" : ""}">${NI[id]}<span>${n}</span>${badge(id)}</button>`).join("") +
+      `<button data-tab="mas" class="${inMore ? "on" : ""}">${NI.menu}<span>Más</span>${badge("instagram")}</button>`;
+    root.querySelector("#tb-title").textContent = sec === "mas" ? "Más" : NAV.find((x) => x[0] === sec)[1];
     const main = root.querySelector("#a-main");
-    ({ contactos: drawContacts, instagram: drawInstagram, resumen: drawSummary, pedidos: drawOrders, productos: drawProducts, inventario: drawInventory, categorias: drawCategories, cupones: drawCoupons, clientes: drawCustomers, reportes: drawReports, ajustes: drawSettings })[tab](main);
+    ({ mas: drawMore, contactos: drawContacts, instagram: drawInstagram, resumen: drawSummary, pedidos: drawOrders, productos: drawProducts, inventario: drawInventory, categorias: drawCategories, cupones: drawCoupons, clientes: drawCustomers, reportes: drawReports, ajustes: drawSettings })[tab](main);
+  }
+
+  // Menú "Más" del celular
+  function drawMore(main) {
+    main.innerHTML = `<div class="more-list">${NAV.filter(([id]) => !MAIN_TABS.includes(id)).map(([id, n]) => `<button data-go-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}${icons.right}</button>`).join("")}
+      <a href="#">${NI.store}<span>Ver tienda</span>${icons.right}</a><button id="more-out">${NI.out}<span>Salir</span></button></div>${DB.mode === "demo" ? `<p class="muted small">Modo demo: los cambios se guardan solo en este navegador.</p>` : ""}`;
+    main.querySelectorAll("[data-go-tab]").forEach((b) => b.addEventListener("click", () => go(b.dataset.goTab)));
+    main.querySelector("#more-out").addEventListener("click", async () => { await DB.logout(); loginView(); });
+  }
+
+  // Excel, precios en masa e historial, juntos para no ocupar la pantalla
+  function openTools() {
+    const ctx = bulkCtx();
+    const items = [
+      [NI.ul, "Importar desde Excel", "Crear o actualizar productos, precios y stock", () => window.Bulk.openImport(ctx)],
+      [icons.tag, "Precios y ofertas en masa", selected.size ? `Para los ${selected.size} productos seleccionados` : "Subir, bajar o poner ofertas a varios a la vez", () => window.Bulk.openBulk(ctx)],
+      [NI.hist, "Historial", "Ver los cambios y deshacerlos", () => window.Bulk.openHistory(ctx)],
+      [NI.dl, "Exportar catálogo a Excel", "Todos los productos", () => window.Bulk.exportCatalog(ctx)],
+      [NI.dl, "Exportar stock a Excel", "Stock por producto y variante", exportStock]
+    ];
+    const m = modal(`<div class="pad"><div class="a-head"><h2>Herramientas</h2><button class="icon-btn" data-close aria-label="Cerrar">${icons.x}</button></div>
+      <div class="more-list">${items.map(([ic, n, d], i) => `<button data-tool="${i}">${ic}<span>${n}<small>${d}</small></span>${icons.right}</button>`).join("")}</div></div>`);
+    m.qa("[data-tool]").forEach((b) => b.addEventListener("click", () => { m.close(); items[Number(b.dataset.tool)][3](); }));
   }
 
   function globalSearch() {
@@ -161,7 +199,7 @@
     cur.forEach((o) => (o.items || []).forEach((i) => { const t = top[i.name] || (top[i.name] = { q: 0, t: 0, id: i.id }); t.q += i.qty; t.t += i.qty * i.price; }));
     const topList = Object.entries(top).sort((a, b) => b[1].t - a[1].t).slice(0, 5);
     const nNew = orders.filter((o) => o.status === "nuevo").length;
-    const toShip = orders.filter((o) => ["confirmado", "preparando"].includes(o.status)).length;
+    const toShip = orders.filter((o) => o.status === "confirmado").length;
     const low = lowStock();
     const t = Shop.today(), soon = new Date(); soon.setDate(soon.getDate() + 3);
     const soonS = soon.toISOString().slice(0, 10);
@@ -180,7 +218,7 @@
       </div>
       <div class="todo">
         <button class="todo-i${nNew ? " hot" : ""}" data-goto="pedidos" data-st="nuevo"><b>${nNew}</b><span>pedidos nuevos sin confirmar</span></button>
-        <button class="todo-i" data-goto="pedidos" data-st="preparando"><b>${toShip}</b><span>pedidos por preparar o enviar</span></button>
+        <button class="todo-i" data-goto="pedidos" data-st="confirmado"><b>${toShip}</b><span>pedidos confirmados por enviar</span></button>
         <button class="todo-i${low.length ? " warn" : ""}" data-goto="inventario"><b>${low.length}</b><span>productos con stock bajo o agotado</span></button>
         <button class="todo-i" data-goto="cupones"><b>${cpSoon.length}</b><span>cupones que vencen en 3 días</span></button>
       </div>
@@ -195,7 +233,7 @@
         <section class="card2"><div class="card2-h"><h3>Pedidos por estado</h3></div>
           <div class="stbar">${byStatus.map(([s, , c]) => `<i class="bg-${s}" style="width:${(c / totSt) * 100}%"></i>`).join("")}</div>
           <div class="legend">${byStatus.map(([s, n, c]) => `<span><i class="bg-${s}"></i>${n} <b>${c}</b></span>`).join("") || `<span class="muted">Sin pedidos.</span>`}</div></section>
-        <section class="card2"><div class="card2-h"><h3>Stock bajo</h3><button class="link" data-goto="inventario">Inventario</button></div>
+        <section class="card2"><div class="card2-h"><h3>Stock bajo</h3><button class="link" data-goto="inventario">Ver stock</button></div>
           ${low.length ? `<div class="tops">${low.slice(0, 5).map((p) => `<div class="top-i">${thumb(p.images && p.images[0], p.name)}<div class="grow"><b>${esc(p.name)}</b><small class="muted">${esc(p.sku || "")}</small></div><span class="st ${Shop.stockOf(p) <= 0 ? "st-cancelado" : "st-nuevo"}">${Shop.stockOf(p) <= 0 ? "Agotado" : "Quedan " + Shop.stockOf(p)}</span></div>`).join("")}</div>` : `<p class="muted">Todo con stock suficiente.</p>`}</section>
       </div>`;
     main.querySelectorAll("[data-per]").forEach((b) => b.addEventListener("click", () => { st8.period = Number(b.dataset.per); draw(); }));
@@ -222,7 +260,7 @@
       <div class="card2 flush">
         <div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="o-q" type="search" placeholder="Buscar por código, cliente o teléfono" value="${esc(st8.oq)}"></div>
           <select id="o-date"><option value="all">Todas las fechas</option><option value="today"${st8.odate === "today" ? " selected" : ""}>Hoy</option><option value="7"${st8.odate === "7" ? " selected" : ""}>Últimos 7 días</option><option value="30"${st8.odate === "30" ? " selected" : ""}>Últimos 30 días</option></select></div>
-        <div class="scroll"><table class="tbl2 big"><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Pago</th><th class="r">Total</th><th>Estado</th></tr></thead><tbody>
+        <div class="scroll"><table class="tbl2 big cards c-ped"><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Pago</th><th class="r">Total</th><th>Estado</th></tr></thead><tbody>
         ${rows.map((o) => `<tr class="click" data-order="${esc(o.id)}"><td><b>#${esc(o.code)}</b></td><td>${fmtDate(o.created_at)}</td><td>${esc((o.customer || {}).name || "")}<small>${esc((o.customer || {}).phone || "")}</small></td><td>${units(o)} ${units(o) === 1 ? "producto" : "productos"}${o.coupon ? `<small>Cupón ${esc(o.coupon.code)}</small>` : ""}</td><td>${esc((o.customer || {}).payment || "—")}</td><td class="r"><b>${money(o.total)}</b></td>
           <td><select class="st-sel st-${esc(o.status)}" data-ost="${esc(o.id)}" aria-label="Estado">${STATUSES.map(([v, n]) => `<option value="${v}"${o.status === v ? " selected" : ""}>${n}</option>`).join("")}</select></td></tr>`).join("") || `<tr><td colspan="7" class="muted empty">No hay pedidos con estos filtros.</td></tr>`}
         </tbody></table></div>
@@ -249,7 +287,6 @@
     return ({
       nuevo: `Hola ${n}! Recibimos tu pedido #${o.code} en ${S.name}. En breve te confirmamos.`,
       confirmado: `Hola ${n}! Tu pedido #${o.code} está confirmado. Total: ${S.currency} ${num(o.total)}.${(o.customer || {}).payment === "Transferencia" && S.transfer_info ? "\n\nDatos para transferir:\n" + S.transfer_info : ""}`,
-      preparando: `Hola ${n}! Estamos preparando tu pedido #${o.code}.`,
       enviado: `Hola ${n}! Tu pedido #${o.code} ya salió y va en camino.`,
       entregado: `Hola ${n}! Gracias por tu compra en ${S.name}. Cualquier consulta, escribinos.`,
       cancelado: `Hola ${n}, te escribimos de ${S.name} por tu pedido #${o.code}.`
@@ -259,7 +296,7 @@
     const o = orders.find((x) => x.id === id);
     if (!o) return;
     const c = o.customer || {};
-    const flow = ["nuevo", "confirmado", "preparando", "enviado", "entregado"];
+    const flow = ["nuevo", "confirmado", "enviado", "entregado"];
     const hist = o.history || [{ status: o.status, at: o.created_at }];
     const when = (s) => { const h = [...hist].reverse().find((x) => x.status === s); return h ? fmtDate(h.at) : ""; };
     const idx = flow.indexOf(o.status);
@@ -323,14 +360,15 @@
     const SF = [["all", "Todos"], ["visible", "Visibles"], ["hidden", "Ocultos"], ["sale", "En oferta"], ["featured", "Destacados"], ["low", "Stock bajo"], ["out", "Agotados"], ["nocat", "Sin categoría"]];
     main.innerHTML = `
       <div class="pg-head"><div><h2>Productos</h2><p class="muted">${prods.length} productos · ${prods.filter((p) => p.active !== false).length} visibles</p></div>
-        <div class="row wrap-row"><button class="btn ghost sm" id="p-imp">${NI.ul} Importar Excel</button><button class="btn ghost sm" id="p-exp">${NI.dl} Exportar Excel</button><button class="btn ghost sm" id="p-bulk">${icons.tag} Precios y ofertas</button><button class="btn ghost sm" id="p-hist">Historial</button><button class="btn sm" id="p-new">${icons.plus} Nuevo</button></div></div>
+        <div class="row wrap-row"><button class="btn ghost sm" id="p-tools">${NI.tools} Herramientas</button><button class="btn sm" id="p-new">${icons.plus} Nuevo</button></div></div>
+      ${viewTabs()}
       <div class="tabs-line">${SF.map(([id, l]) => `<button class="${st8.pstate === id ? "on" : ""}" data-pf="${id}">${l}</button>`).join("")}</div>
       <div class="card2 flush">
         <div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="p-q" type="search" placeholder="Buscar por nombre o SKU" value="${esc(st8.pq)}"></div>
           <select id="p-cat"><option value="">Todas las categorías</option>${cats.map((c) => `<option value="${esc(c.id)}"${st8.pcat === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <select id="p-sort"><option value="pos">Orden de la tienda</option><option value="name"${st8.psort === "name" ? " selected" : ""}>Nombre A-Z</option><option value="pasc"${st8.psort === "pasc" ? " selected" : ""}>Precio menor a mayor</option><option value="pdesc"${st8.psort === "pdesc" ? " selected" : ""}>Precio mayor a menor</option><option value="stock"${st8.psort === "stock" ? " selected" : ""}>Menos stock primero</option></select></div>
         ${n ? `<div class="selbar"><b>${n} seleccionado${n > 1 ? "s" : ""}</b><button class="btn ghost sm" data-ba="show">Mostrar</button><button class="btn ghost sm" data-ba="hide">Ocultar</button><button class="btn ghost sm" data-ba="feat">Destacar</button><button class="btn ghost sm" data-ba="cat">Asignar categoría</button><button class="btn ghost sm" data-ba="price">Precios</button><button class="btn danger ghost sm" data-ba="del">Eliminar</button><button class="link" data-ba="clear">Quitar selección</button></div>` : ""}
-        <div class="scroll"><table class="tbl2 big"><thead><tr><th class="w-cb"><input type="checkbox" id="p-all" aria-label="Seleccionar todos"${list.length && list.every((p) => selected.has(p.id)) ? " checked" : ""}></th><th>Producto</th><th>Categoría</th><th class="r">Precio</th><th>Stock</th><th>Visible</th><th class="r">Acciones</th></tr></thead><tbody>
+        <div class="scroll"><table class="tbl2 big cards c-prod"><thead><tr><th class="w-cb"><input type="checkbox" id="p-all" aria-label="Seleccionar todos"${list.length && list.every((p) => selected.has(p.id)) ? " checked" : ""}></th><th>Producto</th><th>Categoría</th><th class="r">Precio</th><th>Stock</th><th>Visible</th><th class="r">Acciones</th></tr></thead><tbody>
         ${rows.map((p) => `<tr class="${p.active === false ? "off" : ""}">
           <td class="w-cb"><input type="checkbox" data-sel="${esc(p.id)}" aria-label="Seleccionar ${esc(p.name)}"${selected.has(p.id) ? " checked" : ""}></td>
           <td><div class="row click" data-edit="${esc(p.id)}">${thumb(p.images && p.images[0], p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.sku || "Sin SKU")}${p.featured ? ` · <span class="tag-s">Destacado</span>` : ""}${Shop.variants(p).length ? " · " + Shop.variants(p).length + " variantes" : ""}</small></span></div></td>
@@ -343,10 +381,7 @@
         ${pager(list.length, st8.ppage, "ppage")}</div>`;
     main.querySelector("#p-new").addEventListener("click", () => editProduct(null));
     const ctx = bulkCtx();
-    main.querySelector("#p-imp").addEventListener("click", () => window.Bulk.openImport(ctx));
-    main.querySelector("#p-exp").addEventListener("click", () => window.Bulk.exportCatalog(ctx));
-    main.querySelector("#p-bulk").addEventListener("click", () => window.Bulk.openBulk(ctx));
-    main.querySelector("#p-hist").addEventListener("click", () => window.Bulk.openHistory(ctx));
+    main.querySelector("#p-tools").addEventListener("click", openTools);
     main.querySelectorAll("[data-pf]").forEach((b) => b.addEventListener("click", () => { st8.pstate = b.dataset.pf; st8.ppage = 1; draw(); }));
     main.querySelector("#p-cat").addEventListener("change", (e) => { st8.pcat = e.target.value; st8.ppage = 1; draw(); });
     main.querySelector("#p-sort").addEventListener("change", (e) => { st8.psort = e.target.value; draw(); });
@@ -419,6 +454,7 @@
       const f = e.target.closest("[data-first]"); if (f) { const [x] = images.splice(Number(f.dataset.first), 1); images.unshift(x); drawImgs(); }
     });
     drawImgs();
+    return drawImgs;
   }
 
   function editProduct(id, dup) {
@@ -427,44 +463,48 @@
     if (dup) { delete p.id; p.name = p.name + " (copia)"; p.sku = ""; p.position = nextPos; }
     const images = [...(p.images || [])];
     let vars = JSON.parse(JSON.stringify(p.variants || []));
+    const hint = [p.sale_price ? "Oferta " + S.currency + " " + num(p.sale_price) : "", Shop.has(p.stock) ? "Stock " + p.stock : "", vars.length ? vars.length + (vars.length === 1 ? " variante" : " variantes") : "", p.featured ? "Destacado" : "", p.active === false ? "Oculto" : ""].filter(Boolean).join(" · ") || "Descripción, oferta, stock, variantes…";
     const m = modal(`<form class="pad form" id="pf">
       <div class="a-head"><h2>${dup ? "Duplicar producto" : id ? "Editar producto" : "Nuevo producto"}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">${icons.x}</button></div>
-      <div class="two"><label>Nombre<input id="pf-name" required value="${esc(p.name)}"></label><label>Código (SKU)<input id="pf-sku" value="${esc(p.sku || "")}" placeholder="PX-009"></label></div>
-      <label>Descripción<textarea id="pf-desc" rows="5">${esc(p.description || "")}</textarea></label>
-      <fieldset><legend>Precio y oferta</legend>
-        <div class="two"><label>Precio normal (${esc(S.currency)})<input id="pf-price" type="number" min="0" step="1" required value="${esc(p.price)}"></label>
-        <label>Precio de oferta (opcional)<input id="pf-sale" type="number" min="0" step="1" value="${esc(p.sale_price || "")}"></label></div>
-        <label>La oferta termina el (opcional, muestra cuenta regresiva)<input id="pf-ends" type="date" value="${esc(p.sale_ends || "")}"></label>
-      </fieldset>
-      <fieldset><legend>Imágenes</legend><div class="imgs" id="imgs"></div>
-        <div class="row"><input id="pf-url" placeholder="…o pegá el link de una imagen" class="grow"><button type="button" class="btn ghost sm" id="pf-addurl">Agregar</button></div></fieldset>
-      <fieldset><legend>Categorías</legend><div class="checks" id="pf-cats">${cats.map((c) => `<label class="check"><input type="checkbox" value="${esc(c.id)}"${(p.category_ids || []).includes(c.id) ? " checked" : ""}> ${esc(c.name)}</label>`).join("") || `<span class="muted">Primero creá categorías.</span>`}</div></fieldset>
-      <fieldset><legend>Variantes (opcional)</legend>
-        <p class="muted small">Por ejemplo Color: Negro, Blanco. Cada variante puede tener su propio stock.</p>
-        <label>Nombre de la opción<input id="pf-vlabel" value="${esc(p.variant_label || "")}" placeholder="Color, Modelo, Talle…"></label>
-        <div id="pf-vars"></div><button type="button" class="btn ghost sm" id="pf-vadd">${icons.plus} Agregar variante</button>
-      </fieldset>
-      <div class="two"><label>Stock general (vacío = sin límite)<input id="pf-stock" type="number" min="0" step="1" value="${p.stock === null || p.stock === undefined ? "" : esc(p.stock)}"></label>
-      <label>Orden<input id="pf-pos" type="number" step="1" value="${esc(p.position || 0)}"></label></div>
-      <div class="checks"><label class="check"><input type="checkbox" id="pf-feat"${p.featured ? " checked" : ""}> Destacado</label>
-      <label class="check"><input type="checkbox" id="pf-act"${p.active !== false ? " checked" : ""}> Visible en la tienda</label></div>
+      <fieldset><legend>Fotos</legend><div class="imgs" id="imgs"></div></fieldset>
+      <label>Nombre<input id="pf-name" required value="${esc(p.name)}"></label>
+      <label>Precio (${esc(S.currency)})<input id="pf-price" type="number" inputmode="numeric" min="0" step="1" required value="${esc(p.price)}"></label>
+      <fieldset><legend>Categoría</legend><div class="checks" id="pf-cats">${cats.map((c) => `<label class="check"><input type="checkbox" value="${esc(c.id)}"${(p.category_ids || []).includes(c.id) ? " checked" : ""}> ${esc(c.name)}</label>`).join("") || `<span class="muted">Primero creá categorías.</span>`}</div></fieldset>
+      <details class="more-opts" id="pf-more"><summary><span>Más opciones<small>${esc(hint)}</small></span>${icons.down}</summary><div class="form">
+        <label>Descripción<textarea id="pf-desc" rows="5">${esc(p.description || "")}</textarea></label>
+        <div class="two"><label>Precio de oferta<input id="pf-sale" type="number" inputmode="numeric" min="0" step="1" value="${esc(p.sale_price || "")}"></label>
+        <label>La oferta termina el (muestra cuenta regresiva)<input id="pf-ends" type="date" value="${esc(p.sale_ends || "")}"></label></div>
+        <label>Stock (vacío = sin límite)<input id="pf-stock" type="number" inputmode="numeric" min="0" step="1" value="${p.stock === null || p.stock === undefined ? "" : esc(p.stock)}"></label>
+        <fieldset><legend>Variantes</legend>
+          <p class="muted small">Por ejemplo Color: Negro, Blanco. Cada variante puede tener su propio stock.</p>
+          <label>Nombre de la opción<input id="pf-vlabel" value="${esc(p.variant_label || "")}" placeholder="Color, Modelo, Talle…"></label>
+          <div id="pf-vars"></div><button type="button" class="btn ghost sm" id="pf-vadd">${icons.plus} Agregar variante</button>
+        </fieldset>
+        <div class="two"><label>Código (SKU)<input id="pf-sku" value="${esc(p.sku || "")}" placeholder="PX-009"></label>
+        <label>Orden en la tienda<input id="pf-pos" type="number" step="1" value="${esc(p.position || 0)}"></label></div>
+        <label>Foto desde un link<div class="row"><input id="pf-url" placeholder="https://…" class="grow"><button type="button" class="btn ghost sm" id="pf-addurl">Agregar</button></div></label>
+        <div class="checks"><label class="check"><input type="checkbox" id="pf-feat"${p.featured ? " checked" : ""}> Destacado</label>
+        <label class="check"><input type="checkbox" id="pf-act"${p.active !== false ? " checked" : ""}> Visible en la tienda</label></div>
+      </div></details>
       <div class="row end"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn" id="pf-save">Guardar</button></div>
     </form>`, { wide: true, side: true });
-    imagesEditor(m, images);
+    const more = m.q("#pf-more");
+    more.addEventListener("invalid", () => { more.open = true; }, true);
+    const refreshImgs = imagesEditor(m, images);
     const drawVars = () => { m.q("#pf-vars").innerHTML = vars.map((v, i) => `<div class="row dl-row"><input class="grow" data-vn="${i}" value="${esc(v.name)}" placeholder="Negro"><input data-vs="${i}" type="number" min="0" value="${v.stock === null || v.stock === undefined ? "" : esc(v.stock)}" placeholder="Stock" class="w-num"><button type="button" class="icon-btn" data-vrm="${i}" aria-label="Quitar">${icons.trash}</button></div>`).join(""); };
     drawVars();
     m.q("#pf-vars").addEventListener("input", (e) => { const t = e.target; if (t.dataset.vn) vars[t.dataset.vn].name = t.value; if (t.dataset.vs) vars[t.dataset.vs].stock = t.value === "" ? null : Number(t.value); });
     m.q("#pf-vars").addEventListener("click", (e) => { const b = e.target.closest("[data-vrm]"); if (b) { vars.splice(Number(b.dataset.vrm), 1); drawVars(); } });
     m.q("#pf-vadd").addEventListener("click", () => { vars.push({ name: "", stock: null }); drawVars(); });
-    m.q("#pf-addurl").addEventListener("click", () => { const u = m.q("#pf-url").value.trim(); if (!/^https?:\/\//i.test(u)) return toast("Pegá un link que empiece con https://", true); images.push(u); m.q("#pf-url").value = ""; imagesEditor(m, images); });
+    m.q("#pf-addurl").addEventListener("click", () => { const u = m.q("#pf-url").value.trim(); if (!/^https?:\/\//i.test(u)) return toast("Pegá un link que empiece con https://", true); images.push(u); m.q("#pf-url").value = ""; refreshImgs(); });
     m.q("#pf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const price = Number(m.q("#pf-price").value) || 0;
       const sale = Number(m.q("#pf-sale").value) || null;
-      if (sale && sale >= price) return toast("El precio de oferta debe ser menor al precio normal", true);
+      if (sale && sale >= price) { more.open = true; return toast("El precio de oferta debe ser menor al precio normal", true); }
       const st = m.q("#pf-stock").value;
       const sku = m.q("#pf-sku").value.trim().toUpperCase();
-      if (sku && prods.some((x) => x.id !== p.id && String(x.sku || "").toUpperCase() === sku)) return toast("Ya existe otro producto con ese SKU", true);
+      if (sku && prods.some((x) => x.id !== p.id && String(x.sku || "").toUpperCase() === sku)) { more.open = true; return toast("Ya existe otro producto con ese SKU", true); }
       const vv = vars.filter((v) => v.name.trim()).map((v) => ({ name: v.name.trim(), stock: v.stock }));
       const row = { ...p, sku, name: m.q("#pf-name").value.trim(), description: m.q("#pf-desc").value, price, sale_price: sale, sale_ends: sale ? m.q("#pf-ends").value || "" : "",
         images: [...images], category_ids: m.qa("#pf-cats input[value]").filter((c) => c.checked).map((c) => c.value),
@@ -477,34 +517,25 @@
   }
 
   // ---------- INVENTARIO ----------
+  const hasLimit = (r) => r.stock !== null && r.stock !== undefined && r.stock !== "";
+  const stockRows = () => prods.flatMap((p) => { const vs = Shop.variants(p); return vs.length ? vs.map((v) => ({ p, vi: p.variants.indexOf(v), name: v.name, stock: v.stock })) : [{ p, vi: -1, name: "", stock: p.stock }]; });
+  const exportStock = () => window.Bulk.exportRows(stockRows().map((r) => ({ SKU: r.p.sku || "", Producto: r.p.name, Variante: r.name, Stock: hasLimit(r) ? Number(r.stock) : "sin límite", Precio: Shop.finalPrice(r.p) })), "inventario.xlsx");
   function drawInventory(main) {
-    const rowsAll = [];
-    prods.forEach((p) => {
-      const vs = Shop.variants(p);
-      if (vs.length) vs.forEach((v, i) => rowsAll.push({ p, vi: i, name: v.name, stock: v.stock }));
-      else rowsAll.push({ p, vi: -1, name: "", stock: p.stock });
-    });
-    const lim = (r) => r.stock !== null && r.stock !== undefined && r.stock !== "";
+    const rowsAll = stockRows(), lim = hasLimit;
     const q = st8.iq.toLowerCase();
     const list = rowsAll.filter((r) => (!q || (r.p.name + " " + (r.p.sku || "") + " " + r.name).toLowerCase().includes(q)) &&
       ({ all: true, low: lim(r) && r.stock > 0 && r.stock <= 5, out: lim(r) && r.stock <= 0, unl: !lim(r) })[st8.ist]);
     const units = rowsAll.filter(lim).reduce((a, r) => a + Number(r.stock), 0);
     const value = rowsAll.filter(lim).reduce((a, r) => a + Number(r.stock) * Shop.finalPrice(r.p), 0);
-    const cnt = (f) => rowsAll.filter(f).length;
     main.innerHTML = `
-      <div class="pg-head"><div><h2>Inventario</h2><p class="muted">Editá el stock directo en la tabla. Vacío = sin límite.</p></div>
-        <div class="row"><button class="btn ghost sm" id="i-imp">${NI.ul} Importar stock</button><button class="btn ghost sm" id="i-exp">${NI.dl} Exportar</button></div></div>
-      <div class="kpis4">
-        <div class="kpi2"><span>Unidades en stock</span><b>${num(units)}</b><small>productos con stock controlado</small></div>
-        <div class="kpi2"><span>Valor del inventario</span><b>${money(value)}</b><small>a precio de venta</small></div>
-        <div class="kpi2"><span>Stock bajo (≤ 5)</span><b>${cnt((r) => lim(r) && r.stock > 0 && r.stock <= 5)}</b><small>conviene reponer</small></div>
-        <div class="kpi2"><span>Agotados</span><b>${cnt((r) => lim(r) && r.stock <= 0)}</b><small>no se pueden pedir</small></div>
-      </div>
+      <div class="pg-head"><div><h2>Productos</h2><p class="muted">Cambiá el stock acá mismo. Vacío = sin límite.${units ? ` En stock: ${num(units)} unidades por ${money(value)}.` : ""}</p></div>
+        <button class="btn ghost sm" id="p-tools">${NI.tools} Herramientas</button></div>
+      ${viewTabs()}
       <div class="tabs-line">${[["all", "Todo"], ["low", "Stock bajo"], ["out", "Agotados"], ["unl", "Sin límite"]].map(([id, l]) => `<button class="${st8.ist === id ? "on" : ""}" data-if="${id}">${l}</button>`).join("")}</div>
       <div class="card2 flush">
         <div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="i-q" type="search" placeholder="Buscar producto, SKU o variante" value="${esc(st8.iq)}"></div></div>
-        <div class="scroll"><table class="tbl2 big inv"><thead><tr><th>Producto</th><th>Variante</th><th>SKU</th><th class="r">Precio</th><th>Estado</th><th>Stock</th></tr></thead><tbody>
-        ${list.map((r) => `<tr><td><div class="row">${thumb(r.p.images && r.p.images[0], r.p.name)}<b>${esc(r.p.name)}</b></div></td><td>${esc(r.name || "—")}</td><td>${esc(r.p.sku || "")}</td><td class="r">${money(Shop.finalPrice(r.p))}</td>
+        <div class="scroll"><table class="tbl2 big inv cards c-inv"><thead><tr><th>Producto</th><th>Variante</th><th>SKU</th><th class="r">Precio</th><th>Estado</th><th>Stock</th></tr></thead><tbody>
+        ${list.map((r) => `<tr><td><div class="row">${thumb(r.p.images && r.p.images[0], r.p.name)}<span><b>${esc(r.p.name)}</b>${r.name ? `<small class="only-card">${esc(r.name)}</small>` : ""}</span></div></td><td>${esc(r.name || "—")}</td><td>${esc(r.p.sku || "")}</td><td class="r">${money(Shop.finalPrice(r.p))}</td>
           <td>${!lim(r) ? `<span class="muted">Sin límite</span>` : r.stock <= 0 ? `<span class="st st-cancelado">Agotado</span>` : r.stock <= 5 ? `<span class="st st-nuevo">Bajo</span>` : `<span class="st st-entregado">OK</span>`}</td>
           <td><div class="qty-ed"><button class="icon-btn" data-inc="-1" data-k="${esc(r.p.id)}|${r.vi}" aria-label="Restar">${icons.minus}</button><input type="number" min="0" step="1" data-stk="${esc(r.p.id)}|${r.vi}" value="${lim(r) ? esc(r.stock) : ""}" placeholder="∞" aria-label="Stock"><button class="icon-btn" data-inc="1" data-k="${esc(r.p.id)}|${r.vi}" aria-label="Sumar">${icons.plus}</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="muted empty">Nada para mostrar.</td></tr>`}
         </tbody></table></div>${pager(list.length, 1, "none").replace(/<div class="row">[\s\S]*<\/div><\/div>$/, "</div>")}</div>`;
@@ -519,8 +550,7 @@
     main.querySelectorAll("[data-inc]").forEach((b) => b.addEventListener("click", () => { const inp = main.querySelector(`[data-stk="${b.dataset.k}"]`); const v = Math.max(0, (Number(inp.value) || 0) + Number(b.dataset.inc)); save(b.dataset.k, v); }));
     main.querySelectorAll("[data-if]").forEach((b) => b.addEventListener("click", () => { st8.ist = b.dataset.if; draw(); }));
     main.querySelector("#i-q").addEventListener("input", (e) => { st8.iq = e.target.value; const pos = e.target.selectionStart; draw(); const i = main.querySelector("#i-q"); i.focus(); i.setSelectionRange(pos, pos); });
-    main.querySelector("#i-imp").addEventListener("click", () => window.Bulk.openImport(bulkCtx()));
-    main.querySelector("#i-exp").addEventListener("click", () => window.Bulk.exportRows(rowsAll.map((r) => ({ SKU: r.p.sku || "", Producto: r.p.name, Variante: r.name, Stock: lim(r) ? Number(r.stock) : "sin límite", Precio: Shop.finalPrice(r.p) })), "inventario.xlsx"));
+    main.querySelector("#p-tools").addEventListener("click", openTools);
   }
 
   // ---------- REPORTES ----------
@@ -562,8 +592,8 @@
         <div class="kpi2"><span>Contactos nuevos</span><b>${contacts.filter((c) => !P || new Date(c.created_at) >= daysAgo(P - 1)).length}</b><small>aceptaron novedades</small></div>
       </div>
       <div class="tabs-line">${Object.entries(groups).map(([id, x]) => `<button class="${st8.rview === id ? "on" : ""}" data-rv="${id}">${x.t}</button>`).join("")}</div>
-      <div class="card2 flush"><div class="scroll"><table class="tbl2 big"><thead><tr><th>${col1}</th><th class="r">Pedidos</th><th class="r">Unidades</th><th class="r">${g.items ? "Vendido" : "Total"}</th><th class="w-bar">Participación</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td><b>${esc(kLabel(r.k))}</b></td><td class="r">${r.o.size}</td><td class="r">${r.u}</td><td class="r"><b>${money(r.t)}</b>${r.d ? `<small>desc. ${money(r.d)}</small>` : ""}</td><td class="w-bar"><div class="bar"><i style="width:${(r.t / maxT) * 100}%"></i></div></td></tr>`).join("") || `<tr><td colspan="5" class="muted empty">Sin ventas en el período.</td></tr>`}
+      <div class="card2 flush"><div class="scroll"><table class="tbl2 big cards c-rep"><thead><tr><th>${col1}</th><th class="r">Pedidos</th><th class="r">Unidades</th><th class="r">${g.items ? "Vendido" : "Total"}</th><th class="w-bar">Participación</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td><b>${esc(kLabel(r.k))}</b></td><td class="r" data-u="${r.o.size === 1 ? "pedido" : "pedidos"}">${r.o.size}</td><td class="r" data-u="${r.u === 1 ? "unidad" : "unidades"}">${r.u}</td><td class="r"><b>${money(r.t)}</b>${r.d ? `<small>desc. ${money(r.d)}</small>` : ""}</td><td class="w-bar"><div class="bar"><i style="width:${(r.t / maxT) * 100}%"></i></div></td></tr>`).join("") || `<tr><td colspan="5" class="muted empty">Sin ventas en el período.</td></tr>`}
       </tbody></table></div></div>
       ${g.items ? `<p class="muted small">"Vendido" es la suma de productos sin envío ni descuentos.${st8.rview === "categoria" ? " Un producto en dos categorías suma en ambas." : ""}</p>` : ""}`;
     main.querySelectorAll("[data-rp]").forEach((b) => b.addEventListener("click", () => { st8.rperiod = Number(b.dataset.rp); draw(); }));
@@ -616,12 +646,13 @@
     const list = contacts.filter((c) => !q || (c.name + " " + c.phone).toLowerCase().includes(q));
     const act = contacts.filter((c) => c.active !== false).length;
     main.innerHTML = `
-      <div class="pg-head"><div><h2>Contactos</h2><p class="muted">Clientes que marcaron "Quiero recibir novedades" al comprar. ${act} activos.</p></div>
+      <div class="pg-head"><div><h2>Clientes</h2><p class="muted">Clientes que marcaron "Quiero recibir novedades" al comprar. ${act} activos.</p></div>
         <button class="btn ghost sm" id="ct-exp">${NI.dl} Exportar Excel</button></div>
+      ${viewTabs()}
       <p class="muted small">La tienda no manda mensajes masivos: les escribís vos desde tu WhatsApp. Si alguien pide no recibir más, dalo de baja.</p>
       <div class="card2 flush">
         <div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="ct-q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(ctQuery)}"></div></div>
-        <div class="scroll"><table class="tbl2 big"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Desde</th><th>Origen</th><th>Estado</th><th class="r">Acciones</th></tr></thead><tbody>
+        <div class="scroll"><table class="tbl2 big cards c-con"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Desde</th><th>Origen</th><th>Estado</th><th class="r">Acciones</th></tr></thead><tbody>
         ${list.map((c) => `<tr class="${c.active === false ? "off" : ""}"><td><b>${esc(c.name)}</b></td><td>${esc(c.phone)}</td><td>${fmtDate(c.created_at)}</td><td>${esc(srcLabel(c.source))}</td><td>${c.active === false ? `<span class="st st-cancelado">De baja</span>` : `<span class="st st-entregado">Activo</span>`}</td>
           <td class="r nowrap">${c.active !== false && waPhone(c.phone) ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waPhone(c.phone))}">${icons.wa}</a> ` : ""}<button class="btn ghost sm" data-ct="${esc(c.id)}">${c.active === false ? "Reactivar" : "Dar de baja"}</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted empty">Todavía no hay contactos.</td></tr>`}
         </tbody></table></div>${pager(list.length, 1, "none").replace(/<div class="row">[\s\S]*<\/div><\/div>$/, "</div>")}</div>`;
@@ -657,7 +688,8 @@
   // ---------- CATEGORÍAS ----------
   function drawCategories(main) {
     main.innerHTML = `
-      <div class="a-head"><h2>Categorías</h2><button class="btn" id="c-new">${icons.plus} Nueva categoría</button></div>
+      <div class="pg-head"><h2>Productos</h2><button class="btn sm" id="c-new">${icons.plus} Nueva categoría</button></div>
+      ${viewTabs()}
       <p class="muted small">"Todos" y "Promociones" (productos con precio de oferta) se muestran automáticamente.</p>
       <div class="plist">${cats.map((c, i) => `<div class="prow${c.active === false ? " off" : ""}">
         ${thumb(c.image, c.name)}<div class="grow"><b>${esc(c.name)}</b><small class="muted">${prods.filter((p) => (p.category_ids || []).includes(c.id)).length} productos</small></div>
@@ -795,11 +827,12 @@
     const list = [...map.values()].filter((r) => !q || (r.name + " " + r.phone).toLowerCase().includes(q)).sort((a, b) => b.total - a.total);
     main.innerHTML = `
       <div class="a-head"><h2>Clientes <small class="muted">${map.size}</small></h2><button class="btn ghost sm" id="cu-exp">Exportar Excel</button></div>
+      ${viewTabs()}
       <p class="muted small">Se arma solo con los pedidos: cada teléfono es un cliente. Ordenados por lo que compraron.</p>
-      <div class="search-box sm">${icons.search}<input id="cu-q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(custQuery)}"></div>
-      <div class="scroll"><table class="tbl stack"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Pedidos</th><th>Total comprado</th><th>Último pedido</th><th></th></tr></thead><tbody>
-      ${list.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.address ? `<br><small class="muted">${esc(r.address)}</small>` : ""}</td><td>${esc(r.phone)}</td><td>${r.orders}</td><td>${money(r.total)}</td><td>${fmtDate(r.last)}</td><td>${String(r.phone || "").replace(/\D/g, "") ? `<a class="btn wa-btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waPhone(r.phone))}">${icons.wa}</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Sin clientes todavía.</td></tr>`}
-      </tbody></table></div>`;
+      <div class="card2 flush"><div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="cu-q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(custQuery)}"></div></div>
+      <div class="scroll"><table class="tbl2 big cards c-cli"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Pedidos</th><th>Total comprado</th><th>Último pedido</th><th></th></tr></thead><tbody>
+      ${list.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.address ? `<small>${esc(r.address)}</small>` : ""}</td><td>${esc(r.phone)}</td><td data-u="${r.orders === 1 ? "pedido" : "pedidos"}">${r.orders}</td><td>${money(r.total)}</td><td>${fmtDate(r.last)}</td><td>${String(r.phone || "").replace(/\D/g, "") ? `<a class="btn wa-btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waPhone(r.phone))}">${icons.wa}</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Sin clientes todavía.</td></tr>`}
+      </tbody></table></div></div>`;
     main.querySelector("#cu-q").addEventListener("input", (e) => { custQuery = e.target.value; const pos = e.target.selectionStart; drawCustomers(main); const i = main.querySelector("#cu-q"); i.focus(); i.setSelectionRange(pos, pos); });
     main.querySelector("#cu-exp").addEventListener("click", () => window.Bulk.exportRows(list.map((r) => ({ Cliente: r.name, Teléfono: r.phone, Dirección: r.address || "", Pedidos: r.orders, "Total comprado": r.total, "Primer pedido": fmtDate(r.first), "Último pedido": fmtDate(r.last) })), "clientes.xlsx"));
   }
@@ -818,7 +851,6 @@
         <div class="two"><div><span class="lbl">Logo</span><div class="imgs" id="imgs"></div></div>
         <div class="two"><label>Color modo oscuro<input id="s-accent" type="color" value="${esc(s.accent || "#FEED00")}"></label><label>Color modo claro<input id="s-accent-l" type="color" value="${esc(s.accent_light || "#312682")}"></label></div></div>
         <label>Aviso arriba de la tienda (opcional)<input id="s-ann" value="${esc(s.announcement || "")}" placeholder="Ej.: Envíos gratis este fin de semana"></label>
-        <label class="check"><input type="checkbox" id="s-wel"${s.welcome !== false ? " checked" : ""}> Mostrar mensaje de bienvenida "Enviá tu pedido por WhatsApp"</label>
       </fieldset>
       <fieldset><legend>Compartí tu tienda</legend><div id="share-box"></div></fieldset>
       <fieldset><legend>Contacto</legend>
@@ -854,7 +886,7 @@
     m.q("#sf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const ns = { ...S, name: m.q("#s-name").value.trim(), tagline: m.q("#s-tag").value.trim(), about: m.q("#s-about").value.trim(), logo: logo[0] || "",
-        accent: m.q("#s-accent").value, accent_light: m.q("#s-accent-l").value, announcement: m.q("#s-ann").value.trim(), welcome: m.q("#s-wel").checked,
+        accent: m.q("#s-accent").value, accent_light: m.q("#s-accent-l").value, announcement: m.q("#s-ann").value.trim(),
         whatsapp: m.q("#s-wa").value.replace(/\D/g, ""), address: m.q("#s-addr").value.trim(), schedule: m.q("#s-sch").value.trim(),
         instagram: m.q("#s-ig").value.trim(), facebook: m.q("#s-fb").value.trim(), tiktok: m.q("#s-tt").value.trim(),
         currency: m.q("#s-cur").value.trim() || "Gs.", delivery: deliv.filter((d) => d.name.trim()),
