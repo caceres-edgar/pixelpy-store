@@ -15,7 +15,6 @@ window.TIENDA_SEED = (() => { const d = new Date(); d.setDate(d.getDate() + 3); 
     address: "",
     schedule: "",
     announcement: "",
-    welcome: true,
     delivery: [
             { name: "Delivery", price: 10000 }
     ],
@@ -100,7 +99,7 @@ window.TIENDA_SAMPLE_ORDERS = function () {
     ...more()
   ].map((o) => Object.assign(o, { history: hist(o) }));
   function hist(o) {
-    const flow = ["nuevo", "confirmado", "preparando", "enviado", "entregado"];
+    const flow = ["nuevo", "confirmado", "enviado", "entregado"];
     const t = new Date(o.created_at).getTime(), h = 3600000;
     if (o.status === "cancelado") return [{ status: "nuevo", at: o.created_at }, { status: "cancelado", at: new Date(t + 2 * h).toISOString() }];
     return flow.slice(0, flow.indexOf(o.status) + 1).map((s, i) => ({ status: s, at: new Date(t + i * 3 * h).toISOString() }));
@@ -120,7 +119,7 @@ window.TIENDA_SAMPLE_ORDERS = function () {
         const items = [];
         const cnt = r() < 0.3 ? 2 : 1;
         for (let j = 0; j < cnt; j++) { const [id, nm, pr] = pick(P); if (!items.some((x) => x.id === id)) items.push(it(id, nm, pr, r() < 0.15 ? 2 : 1)); }
-        const status = d <= 1 ? pick(["confirmado", "preparando"]) : d <= 3 ? pick(["enviado", "entregado"]) : r() < 0.08 ? "cancelado" : "entregado";
+        const status = d <= 1 ? pick(["confirmado", "confirmado"]) : d <= 3 ? pick(["enviado", "entregado"]) : r() < 0.08 ? "cancelado" : "entregado";
         const code = Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(r() * 32)]).join("");
         const o = mk(code, d, 9 + Math.floor(r() * 11), status, name, phone, pick(A), r() < 0.55 ? "Contraentrega" : "Transferencia", items);
         o.source = pick(["instagram", "instagram", "directo", "estado", "qr"]);

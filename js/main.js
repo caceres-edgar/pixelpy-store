@@ -9,7 +9,7 @@
     el.id = "app";
     old.replaceWith(el);
     document.getElementById("modal-root").innerHTML = "";
-    document.body.classList.remove("noscroll", "admin-mode");
+    document.body.classList.remove("noscroll", "admin-mode", "has-cart");
     try {
       if (next === "admin") await window.Admin.mount(el);
       else await window.Store.mount(el);

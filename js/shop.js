@@ -44,5 +44,8 @@
     return { discount: Math.round(d), freeShipping: false, label: c.type === "pct" ? `${c.value}% OFF` : `Gs. ${fmt(c.value)} OFF` };
   }
 
-  window.Shop = { today, has, saleActive, finalPrice, off, variants, stockOf, soldOut, endsIn, evalCoupon };
+  // Con delivery la dirección es obligatoria; si el cliente retira, no se pide.
+  const needsAddress = (d) => !/retir|pick ?up/i.test((d && d.name) || "");
+
+  window.Shop = { today, has, saleActive, finalPrice, off, variants, stockOf, soldOut, endsIn, evalCoupon, needsAddress };
 })();
