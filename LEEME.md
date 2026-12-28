@@ -28,7 +28,7 @@ GitHub Pages sirve para la demo, no para la versión real: no responde en `/nomb
 `./build.sh URL CLAVE "midominio.com.py"` hace que cada tienda abra en `nombre.midominio.com.py`. Pages no acepta un comodín `*.midominio`, así que hay que servir el sitio con un Worker y una ruta `*.midominio.com.py/*`. Este paso no está probado todavía. Además de verse mejor, separa cada tienda de los paneles, que quedan en el dominio principal.
 
 ## 3. Primer ingreso
-Entrá con tu usuario y abrí **Administrar PixelPy Studio > Ajustes**: tus datos de responsable, tu WhatsApp, los datos para que te paguen, los días de prueba y los precios. Revisá también el texto de `#condiciones`.
+Entrá con tu usuario y abrí **Administrar PixelPy Studio > Ajustes**: la fase, tus datos de responsable, tu WhatsApp, los datos para que te paguen, los días de prueba y los precios. Revisá también el texto de `#condiciones`.
 
 ## Pagos y estados
 Los pagos se registran a mano desde la ficha de cada tienda. El estado sale solo de las fechas:
@@ -40,6 +40,8 @@ Los pagos se registran a mano desde la ficha de cada tienda. El estado sale solo
 | Prueba vencida, en pausa, cerrada | No | No, pero ve y exporta sus datos |
 
 Por defecto un atraso no bloquea ni cierra nada.
+
+**Fase alfa** (valor inicial): piloto gratis con 30 días de prueba. Una prueba cumplida no oculta la tienda. **Fase beta**: Gs. 40.000 por mes los primeros 3 meses y después Gs. 110.000. Se cambia en Ajustes; al pasar a beta, las tiendas con la prueba cumplida reciben 10 días más. El sistema no les avisa solo.
 
 ## Mientras uses planes gratuitos
 - Supabase **pausa** el proyecto tras una semana sin uso.

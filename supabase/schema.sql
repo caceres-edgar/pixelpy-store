@@ -21,7 +21,7 @@ create table if not exists public.studio_config (
   billing text not null default ''              -- datos para pagar: solo los ven los dueños de tiendas
 );
 insert into public.studio_config (id, data) values (1, '{
-  "signup_open": true, "trial_days": 14, "price_initial": 70000, "months_initial": 3, "price_normal": 110000, "currency": "Gs.",
+  "phase": "alfa", "signup_open": true, "trial_days": 30, "price_initial": 40000, "months_initial": 3, "price_normal": 110000, "currency": "Gs.",
   "notice_days": 10, "lock_days": 0, "close_days": 0, "max_stores": 2, "max_products": 200, "whatsapp": ""
 }'::jsonb) on conflict (id) do nothing;
 
@@ -205,12 +205,13 @@ language sql stable security definer set search_path = public as $$
   select public.is_studio_admin() or exists (select 1 from public.store_members m where m.store_id = p_store and m.user_id = auth.uid());
 $$;
 
+-- En fase alfa no se cobra: la prueba cumplida no cierra la tienda.
 -- prueba | prueba_vencida | al_dia | atrasada | bloqueada (panel solo para pedidos) | cerrada | pausada
 create or replace function public.store_state(s public.stores) returns text
 language sql stable security definer set search_path = public as $$
   select case
     when s.status <> 'activa' then s.status
-    when s.paid_until is null then case when public.py_today() <= s.trial_ends then 'prueba' else 'prueba_vencida' end
+    when s.paid_until is null then case when public.py_today() <= s.trial_ends or c.data ->> 'phase' = 'alfa' then 'prueba' else 'prueba_vencida' end
     when public.py_today() <= s.paid_until then 'al_dia'
     when coalesce((c.data ->> 'close_days')::int, 0) > 0 and public.py_today() - s.paid_until >= (c.data ->> 'close_days')::int then 'cerrada'
     when coalesce((c.data ->> 'lock_days')::int, 0) > 0 and public.py_today() - s.paid_until >= (c.data ->> 'lock_days')::int then 'bloqueada'
@@ -511,7 +512,8 @@ create or replace function public.store_json(s public.stores) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', s.id, 'slug', s.slug, 'domain', s.domain, 'name', s.name, 'published', s.published, 'status', s.status,
     'state', public.store_state(s), 'open', public.store_is_open(s.id), 'trial_ends', s.trial_ends, 'paid_until', s.paid_until, 'months_paid', s.months_paid,
-    'price_initial', s.price_initial, 'months_initial', s.months_initial, 'price_normal', s.price_normal, 'created_at', s.created_at, 'today', public.py_today());
+    'price_initial', s.price_initial, 'months_initial', s.months_initial, 'price_normal', s.price_normal, 'created_at', s.created_at, 'today', public.py_today(),
+    'alfa', s.paid_until is null and (select data ->> 'phase' = 'alfa' from public.studio_config where id = 1));
 $$;
 
 -- p: {slug, settings:{...}}
@@ -531,7 +533,7 @@ begin
   st := public.slug_status(p ->> 'slug');
   if st <> 'libre' then raise exception '%', case st when 'ocupado' then 'Esa dirección ya está en uso' when 'reservado' then 'Esa dirección no está disponible' else 'La dirección lleva entre 3 y 30 letras, números o guiones' end; end if;
   insert into public.stores (slug, name, trial_ends, price_initial, months_initial, price_normal)
-    values (lower(p ->> 'slug'), left(nm, 80), public.py_today() + coalesce((cfg ->> 'trial_days')::int, 14),
+    values (lower(p ->> 'slug'), left(nm, 80), public.py_today() + coalesce((cfg ->> 'trial_days')::int, 30),
             coalesce((cfg ->> 'price_initial')::bigint, 0), coalesce((cfg ->> 'months_initial')::int, 0), coalesce((cfg ->> 'price_normal')::bigint, 0))
     returning * into s;
   insert into public.store_members (store_id, user_id) values (s.id, auth.uid());
@@ -600,6 +602,12 @@ create or replace function public.studio_save_config(p_data jsonb, p_billing tex
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_studio_admin() then raise exception 'Solo para administradores de Studio'; end if;
+  -- Al pasar de alfa a beta, las pruebas cumplidas tienen unos días más antes de cerrar la tienda.
+  if p_data ->> 'phase' = 'beta' then
+    update public.stores s set trial_ends = public.py_today() + coalesce((c.data ->> 'notice_days')::int, 10)
+      from public.studio_config c
+      where c.id = 1 and c.data ->> 'phase' = 'alfa' and s.paid_until is null and s.trial_ends < public.py_today() + coalesce((c.data ->> 'notice_days')::int, 10);
+  end if;
   update public.studio_config set data = data || p_data, billing = coalesce(p_billing, billing) where id = 1;
 end $$;
 

@@ -22,14 +22,14 @@
 
   // ---------- PÁGINA DEL SERVICIO ----------
   function landing() {
-    const days = C.trial_days, two = C.months_initial > 0 && C.price_initial !== C.price_normal;
+    const alfa = C.phase === "alfa", days = C.trial_days, two = C.months_initial > 0 && C.price_initial !== C.price_normal;
     root.className = "px";
     root.innerHTML = `
       <section class="px-hero"><header class="px-top wrap">${brand}<nav><a href="#entrar">Entrar</a></nav></header>
         <div class="wrap px-hero-in"><div><h1>Tu tienda online con pedidos por WhatsApp</h1>
           <p>Cargás tus productos desde el celular, compartís tu dirección y cada pedido te llega armado, con el total calculado.</p>
           <div class="row wrap-row"><a class="btn px-main" href="#registro">Crear mi tienda</a><a class="btn px-alt" href="${esc(T.storeUrl({ slug: "pixelpy" }))}">Ver una tienda</a></div>
-          <p class="px-fine">${days ? `${days} días gratis. ` : ""}No pedimos tarjeta.</p></div>
+          <p class="px-fine">${alfa ? "Gratis durante el piloto. " : days ? `${days} días gratis. ` : ""}No pedimos tarjeta.</p></div>
           <div class="px-phone"><img src="img/studio-tienda.jpg" width="390" height="760" alt="PixelPy Store abierta en un celular, con destacados, cupones y productos"></div></div>
         <div class="px-steps" aria-hidden="true"></div></section>
       <section class="wrap px-sec"><h2>De cero a vender en tres pasos</h2><ol class="px-how">
@@ -44,11 +44,12 @@
           <dt>Clientes y reportes</dt><dd>Sabés qué se vende más, quién vuelve a comprar y de dónde llega cada pedido.</dd></dl></div></div></section>
       <section class="px-money"><div class="wrap"><h2>El dinero va directo a vos</h2><p>Tus clientes te pagan contra entrega o por transferencia a tu cuenta. La tienda no toca el dinero ni cobra comisión por venta.</p></div></section>
       <section class="wrap px-sec px-price" id="precio"><div><h2>Un solo plan, con todo</h2><p class="muted">Catálogo, panel, cupones, reportes, importación desde Excel y alojamiento.${C.max_products ? ` Hasta ${num(C.max_products)} productos.` : ""}</p></div>
-        <div class="px-plan"><p class="px-amt"><b>${money(two ? C.price_initial : C.price_normal)}</b> por mes</p>
-          <p>${two ? `Los primeros ${C.months_initial} meses. Después, ${money(C.price_normal)} por mes.` : "Sin permanencia."}</p><a class="btn px-main" href="#registro">${days ? `Probar ${days} días gratis` : "Crear mi tienda"}</a></div></section>
+        <div class="px-plan">${alfa ? `<p class="px-amt"><b>Gratis</b> durante el piloto</p>
+          <p>Estamos en fase alfa y no cobramos. En la beta: ${two ? `${money(C.price_initial)} por mes los primeros ${C.months_initial} meses y después ` : ""}${money(C.price_normal)} por mes. Te avisamos antes y vos decidís si seguís.</p>` : `<p class="px-amt"><b>${money(two ? C.price_initial : C.price_normal)}</b> por mes</p>
+          <p>${two ? `Los primeros ${C.months_initial} meses. Después, ${money(C.price_normal)} por mes.` : "Sin permanencia."}</p>`}<a class="btn px-main" href="#registro">${alfa ? "Sumarme al piloto" : days ? `Probar ${days} días gratis` : "Crear mi tienda"}</a></div></section>
       <section class="wrap px-sec px-faq"><h2>Antes de empezar</h2><div>
         ${[["¿Qué necesito?", "Un correo, el WhatsApp de tu negocio y las fotos y precios de tus productos."],
-          ["¿Qué pasa cuando termina la prueba?", "Si no seguís, tu tienda deja de verse. Tus datos quedan guardados y vuelve igual cuando pagás."],
+          ["¿Qué pasa cuando termina la prueba?", alfa ? `La prueba es de ${days} días. Mientras dure el piloto tu tienda sigue funcionando sin costo. Cuando empiece la beta te avisamos, y si no querés seguir, no pagás nada.` : "Si no seguís, tu tienda deja de verse. Tus datos quedan guardados y vuelve igual cuando pagás."],
           ["¿Puedo llevarme mis datos?", "Sí. Exportás productos, pedidos y clientes a Excel cuando quieras."],
           ["¿Puedo usar mi propio dominio?", "Sí, se suma aparte y tiene un costo. Escribinos y lo vemos."]].map(([a, b]) => `<details><summary>${a}${icons.down}</summary><p>${b}</p></details>`).join("")}</div></section>
       <footer class="px-foot"><div class="wrap">${brand}<nav><a href="#registro">Crear mi tienda</a><a href="#entrar">Entrar</a><a href="#condiciones">Condiciones y privacidad</a>${wa() ? `<a href="${esc(waUrl("Hola! Quiero consultar por PixelPy Store."))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</nav>${themeBtn()}</div>
@@ -101,8 +102,8 @@
     const row = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : "");
     frame(`<div class="px-terms"><h1>Condiciones y privacidad</h1>
       ${C.legal_owner ? row("Responsable", C.legal_owner) + row("RUC", C.legal_ruc) + row("Domicilio", C.legal_address) + row("Correo", C.legal_email) : `<p class="note">Faltan los datos del responsable del servicio.</p>`}
-      <h2>El servicio</h2><p>PixelPy Studio te da una tienda online con su panel. ${C.trial_days ? `Los primeros ${C.trial_days} días son gratis. ` : ""}Después se paga por mes y por adelantado: ${C.months_initial ? `${money(C.price_initial)} los primeros ${C.months_initial} meses y ` : ""}${money(C.price_normal)} por mes${C.months_initial ? " desde ahí" : ""}. No hay permanencia.</p>
-      <h2>Si no pagás</h2><p>Al terminar la prueba sin un pago, tu tienda deja de verse. ${C.lock_days ? `Con ${C.lock_days} días de atraso, el panel queda solo para atender pedidos. ` : ""}${C.close_days ? `Con ${C.close_days} días de atraso, la tienda se cierra. ` : ""}En todos los casos podés entrar y exportar tus datos.</p>
+      <h2>El servicio</h2><p>PixelPy Studio te da una tienda online con su panel. ${C.phase === "alfa" ? `Está en fase alfa: es un piloto gratuito, con una prueba de ${C.trial_days} días, y puede tener fallas y cambios. Cuando empiece la beta se va a pagar` : `${C.trial_days ? `Los primeros ${C.trial_days} días son gratis. ` : ""}Después se paga`} por mes y por adelantado: ${C.months_initial ? `${money(C.price_initial)} los primeros ${C.months_initial} meses y ` : ""}${money(C.price_normal)} por mes${C.months_initial ? " desde ahí" : ""}. No hay permanencia.</p>
+      <h2>Si no pagás</h2><p>${C.phase === "alfa" ? `Durante el piloto no se cobra y tu tienda no se cierra por falta de pago. Cuando empiece la beta vas a tener al menos ${C.notice_days} días para decidir. Desde ahí: al` : "Al"} terminar la prueba sin un pago, tu tienda deja de verse. ${C.lock_days ? `Con ${C.lock_days} días de atraso, el panel queda solo para atender pedidos. ` : ""}${C.close_days ? `Con ${C.close_days} días de atraso, la tienda se cierra. ` : ""}En todos los casos podés entrar y exportar tus datos.</p>
       <h2>Qué es de cada uno</h2><p>Tus productos, fotos, pedidos y clientes son tuyos. El programa es de PixelPy Studio y lo usás mientras dure el servicio.</p>
       <h2>Tu responsabilidad</h2><p>Vos vendés, cobrás, entregás y respondés por tus productos. Tenés que mostrar tus datos reales de titular, cumplir las leyes de comercio y consumo, y tener derecho a usar las fotos que publicás. Podemos pausar una tienda que venda algo ilegal o que engañe.</p>
       <h2>Datos personales</h2><p>Guardamos tu correo y los datos de tu tienda para darte el servicio. Los datos de tus compradores son de tu tienda: los guardamos por encargo tuyo y no los usamos para otra cosa. Se alojan en servicios externos (Supabase para la base de datos y las fotos). Para corregir o borrar tus datos, escribinos.</p></div>`, true);
@@ -196,7 +197,7 @@
   const price = (s) => (s.months_paid < s.months_initial ? s.price_initial : s.price_normal);
   const due = (s) => s.paid_until || s.trial_ends;
   const daysLate = (s) => Math.round((new Date(s.today) - new Date(due(s))) / 864e5);
-  const dueText = (s) => { const n = daysLate(s), own = String(s.paid_until || "").startsWith("2099"); return own ? "Sin vencimiento" : n === 0 ? "Vence hoy" : n < 0 ? `Vence en ${-n} ${n === -1 ? "día" : "días"}` : `Venció hace ${n} ${n === 1 ? "día" : "días"}`; };
+  const dueText = (s) => { const n = daysLate(s), own = String(s.paid_until || "").startsWith("2099"); return own ? "Sin vencimiento" : !s.paid_until && C.phase === "alfa" ? (n > 0 ? "Prueba cumplida" : `Prueba hasta el ${dmy(s.trial_ends)}`) : n === 0 ? "Vence hoy" : n < 0 ? `Vence en ${-n} ${n === -1 ? "día" : "días"}` : `Venció hace ${n} ${n === 1 ? "día" : "días"}`; };
   const addMonths = (d, k) => { const [y, m, a] = d.split("-").map(Number), last = new Date(y, m - 1 + k + 1, 0).getDate(), x = new Date(y, m - 1 + k, Math.min(a, last)); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const waClient = (s, t) => { const n = String(s.whatsapp || "").replace(/\D/g, ""); return n ? `https://wa.me/${n}?text=${encodeURIComponent(t)}` : ""; };
   async function panel() {
@@ -221,7 +222,7 @@
       ${u ? `<section class="card2"><div class="card2-h"><h3>Uso del plan gratuito de Supabase</h3></div>${bar("Base de datos", mb(u.db), 500, "MB")}${bar("Fotos", mb(u.photos), 1024, "MB")}<p class="muted small">Cerca del límite, pasá al plan pago. El tráfico se mira en Supabase, en Usage.</p></section>` : ""}
       <div class="tabs-line">${[["todas", "Todas"], ["prueba", "En prueba"], ["al_dia", "Al día"], ["atrasadas", "Atrasadas"], ["sin", "Sin servicio"]].map(([k, n]) => `<button data-pf="${k}" class="${pf === k ? "on" : ""}">${n} <small>${L.filter(F[k]).length}</small></button>`).join("")}</div>
       <div class="card2 flush"><div class="tbl-tools"><div class="search-box sm grow">${icons.search}<input id="pq" type="search" placeholder="Buscar por tienda o correo" value="${esc(pq)}"></div></div>
-        <div class="stores">${list.map((s) => `<button data-s="${esc(s.id)}"><span class="grow"><b>${esc(s.name)}</b><small>${esc(s.email || "")}</small></span><span class="s-use">${s.products || 0} ${s.products === 1 ? "producto" : "productos"}<small>${s.orders || 0} ${s.orders === 1 ? "pedido" : "pedidos"}</small></span><span class="s-due">${dueText(s)}<small>${price(s) ? money(price(s)) + " por mes" : "Sin costo"}</small></span><i class="st ${STATE[s.state][1]}">${STATE[s.state][0]}</i></button>`).join("") || `<p class="muted pad">No hay tiendas con este filtro.</p>`}</div></div>
+        <div class="stores">${list.map((s) => `<button data-s="${esc(s.id)}"><span class="grow"><b>${esc(s.name)}</b><small>${esc(s.email || "")}</small></span><span class="s-use">${s.products || 0} ${s.products === 1 ? "producto" : "productos"}<small>${s.orders || 0} ${s.orders === 1 ? "pedido" : "pedidos"}</small></span><span class="s-due">${dueText(s)}<small>${!price(s) ? "Sin costo" : !s.paid_until && C.phase === "alfa" ? "Piloto gratis" : money(price(s)) + " por mes"}</small></span><i class="st ${STATE[s.state][1]}">${STATE[s.state][0]}</i></button>`).join("") || `<p class="muted pad">No hay tiendas con este filtro.</p>`}</div></div>
       ${demo ? `<p class="muted small">Demo: las tiendas de esta lista son de ejemplo, salvo las que crees vos.</p>` : ""}`}`;
     if (ptab === "ajustes") settings();
     qa("[data-pt]").forEach((b) => b.addEventListener("click", () => { ptab = b.dataset.pt; drawPanel(); }));
@@ -233,7 +234,7 @@
     const s = O.stores.find((x) => x.id === id), pays = await X.payments(id).catch(() => []);
     const base0 = !s.paid_until && s.trial_ends < s.today ? s.today : due(s);
     const owed = (k) => { let t = 0; for (let i = 0; i < k; i++) t += s.months_paid + i < s.months_initial ? s.price_initial : s.price_normal; return t; };
-    const remind = waClient(s, `Hola! Te escribo de PixelPy Studio por tu tienda ${s.name}. ${s.state === "prueba" ? `Tu prueba termina el ${dmy(s.trial_ends)}. ` : s.state === "al_dia" ? `Tu plan vence el ${dmy(s.paid_until)}. ` : `Tu plan venció el ${dmy(due(s))}. `}El mes es de ${C.currency} ${num(price(s))}.`);
+    const remind = waClient(s, `Hola! Te escribo de PixelPy Studio por tu tienda ${s.name}. ${C.phase === "alfa" && !s.paid_until ? "" : s.state === "prueba" ? `Tu prueba termina el ${dmy(s.trial_ends)}. ` : s.state === "al_dia" ? `Tu plan vence el ${dmy(s.paid_until)}. ` : `Tu plan venció el ${dmy(due(s))}. `}${C.phase === "alfa" && !s.paid_until ? "¿Cómo te está yendo con la tienda?" : `El mes es de ${C.currency} ${num(price(s))}.`}`);
     const m = modal(`<div class="drawer"><div class="dr-head"><div class="grow"><h2>${esc(s.name)}</h2><span class="muted small">${esc(T.pretty(s.slug))}</span></div><span class="st ${STATE[s.state][1]}">${STATE[s.state][0]}</span><button class="icon-btn" data-close aria-label="Cerrar">${icons.x}</button></div>
       <div class="dr-body"><div class="row wrap-row"><a class="btn ghost sm" href="${esc(s.open ? T.storeUrl(s) : T.previewUrl(s.slug))}">Ver tienda</a><a class="btn ghost sm" href="${esc(T.adminUrl(s.slug))}">Entrar a su panel</a>${remind ? `<a class="btn wa-btn sm" target="_blank" rel="noopener" href="${esc(remind)}">${icons.wa} Avisarle</a>` : ""}</div>
         <div class="kv"><span>Correo</span><b>${esc(s.email || "")}</b><span>Alta</span><b>${dmy(s.created_at)}</b><span>${s.paid_until ? "Pago hasta" : "Prueba hasta"}</span><b>${dmy(due(s))} (${dueText(s).toLowerCase()})</b><span>Publicada</span><b>${s.published ? "Sí" : "No"}</b></div>
@@ -255,6 +256,7 @@
   function settings() {
     const d = O.config.data, n = (id, l, k) => `<label>${l}<input id="${id}" type="number" min="0" value="${esc(d[k] ?? 0)}"></label>`, t = (id, l, k, x = "") => `<label>${l}<input id="${id}" value="${esc(d[k] || "")}" ${x}></label>`;
     q("#px-adm").insertAdjacentHTML("beforeend", `<form class="form settings" id="cf">
+      <fieldset><legend>Fase del servicio</legend><label>Fase<select id="c-phase"><option value="alfa"${d.phase === "alfa" ? " selected" : ""}>Alfa: piloto gratis, no se cobra</option><option value="beta"${d.phase === "alfa" ? "" : " selected"}>Beta: se cobra al terminar la prueba</option></select></label><p class="muted small">Al pasar a beta, las tiendas con la prueba cumplida tienen ${esc(d.notice_days)} días más antes de ocultarse. Avisales vos: el sistema no les escribe.</p></fieldset>
       <fieldset><legend>Registro</legend><label class="check"><input type="checkbox" id="c-open"${d.signup_open ? " checked" : ""}> Cualquiera puede crear su tienda</label>
         <div class="two">${n("c-trial", "Días de prueba gratis", "trial_days")}${n("c-stores", "Tiendas por cuenta", "max_stores")}</div>${n("c-prod", "Productos por tienda (0 = sin límite)", "max_products")}</fieldset>
       <fieldset><legend>Precio para tiendas nuevas</legend><div class="two">${n("c-pi", "Precio inicial (Gs.)", "price_initial")}${n("c-mi", "Meses a ese precio", "months_initial")}</div>${n("c-pn", "Precio normal (Gs.)", "price_normal")}<p class="muted small">Las tiendas que ya existen conservan su precio. Se cambia en cada una.</p></fieldset>
@@ -264,7 +266,7 @@
       <button class="btn">Guardar ajustes</button></form>`);
     q("#cf").addEventListener("submit", (e) => { e.preventDefault(); busy(e.target, async () => {
       const v = (id) => q(id).value.trim(), k = (id) => Math.max(0, Math.round(Number(v(id)) || 0));
-      const data = { signup_open: q("#c-open").checked, trial_days: k("#c-trial"), max_stores: k("#c-stores"), max_products: k("#c-prod"), price_initial: k("#c-pi"), months_initial: k("#c-mi"), price_normal: k("#c-pn"), lock_days: k("#c-lock"), close_days: k("#c-close"), whatsapp: v("#c-wa").replace(/\D/g, ""), legal_owner: v("#c-lo"), legal_ruc: v("#c-lr"), legal_address: v("#c-la"), legal_email: v("#c-le") };
+      const data = { phase: q("#c-phase").value, signup_open: q("#c-open").checked, trial_days: k("#c-trial"), max_stores: k("#c-stores"), max_products: k("#c-prod"), price_initial: k("#c-pi"), months_initial: k("#c-mi"), price_normal: k("#c-pn"), lock_days: k("#c-lock"), close_days: k("#c-close"), whatsapp: v("#c-wa").replace(/\D/g, ""), legal_owner: v("#c-lo"), legal_ruc: v("#c-lr"), legal_address: v("#c-la"), legal_email: v("#c-le") };
       await X.saveConfig(data, v("#c-bill")); toast("Ajustes guardados"); await panel();
     }); });
   }

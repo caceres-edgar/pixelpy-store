@@ -36,7 +36,7 @@
 
   // ---------- MODO DEMO ----------
   function LocalDB() {
-    const SKEY = "studio_demo_v1";
+    const SKEY = "studio_demo_v2";
     let KEY = "", mem = null, sm = null, cur = null;
     const studio = () => {
       if (!sm) { try { sm = JSON.parse(localStorage.getItem(SKEY)); } catch (e) {} }
@@ -47,11 +47,11 @@
     const stateOf = (s) => {
       const c = studio().config, t = localDay(), late = s.paid_until ? Math.round((new Date(t) - new Date(s.paid_until)) / 864e5) : 0;
       if (s.status !== "activa") return s.status;
-      if (!s.paid_until) return t <= s.trial_ends ? "prueba" : "prueba_vencida";
+      if (!s.paid_until) return t <= s.trial_ends || c.phase === "alfa" ? "prueba" : "prueba_vencida";
       if (late <= 0) return "al_dia";
       return c.close_days > 0 && late >= c.close_days ? "cerrada" : c.lock_days > 0 && late >= c.lock_days ? "bloqueada" : "atrasada";
     };
-    const view = (s) => { const state = stateOf(s); return Object.assign(clone(s), { state, open: s.published && ["prueba", "al_dia", "atrasada", "bloqueada"].includes(state), today: localDay() }); };
+    const view = (s) => { const state = stateOf(s); return Object.assign(clone(s), { state, open: s.published && ["prueba", "al_dia", "atrasada", "bloqueada"].includes(state), today: localDay(), alfa: !s.paid_until && studio().config.phase === "alfa" }); };
     const find = (ref) => studio().stores.find((s) => s.slug === ref || s.domain === ref);
     const byId = (id) => studio().stores.find((s) => s.id === id);
     const mine = (s) => { const u = studio().user; return !!u && (u.studio || u.email === s.email); };
@@ -114,7 +114,10 @@
           const count = (s) => { if (s.sample) return {}; try { const m = JSON.parse(localStorage.getItem(s.slug === "pixelpy" ? "tienda_demo_v5" : "tienda_demo_" + s.slug)); return m ? { products: m.products.length, orders: m.orders.length, last_order: m.orders.length ? m.orders[0].created_at : null } : { products: s.slug === "pixelpy" ? 8 : 0, orders: 0 }; } catch (e) { return {}; } };
           return { config: { data: clone(studio().config), billing: studio().billing }, usage: null, stores: studio().stores.map((s) => Object.assign(view(s), count(s))) };
         },
-        async saveConfig(data, billing) { Object.assign(studio().config, data); if (billing !== null) studio().billing = billing; saveStudio(); },
+        async saveConfig(data, billing) {
+          const c = studio().config;
+          if (c.phase === "alfa" && data.phase === "beta") studio().stores.forEach((s) => { const d = localDay(c.notice_days); if (!s.paid_until && s.trial_ends < d) s.trial_ends = d; });
+          Object.assign(c, data); if (billing !== null) studio().billing = billing; saveStudio(); },
         async updateStore(id, patch) { const s = byId(id); Object.assign(s, patch); if (patch.paid_until === "") s.paid_until = null; if (patch.domain === "") s.domain = null; saveStudio(); return view(s); },
         async registerPayment(id, p) { const s = byId(id); studio().payments.unshift({ id: uid(), store_id: id, amount: p.amount, months: p.months, until: p.until, method: p.method || "Transferencia", note: p.note || "", created_at: new Date().toISOString() }); s.paid_until = p.until; s.months_paid += p.months; saveStudio(); return view(s); },
         async payments(id) { return clone(studio().payments.filter((p) => p.store_id === id)); },

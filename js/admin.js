@@ -129,7 +129,7 @@
   const dmyL = (d) => (d ? d.split("-").reverse().join("/") : "");
   const daysTo = (d) => Math.round((new Date(d) - new Date(shop.today)) / 864e5);
   function drawNotice() {
-    const t = { prueba: daysTo(shop.trial_ends) <= 5 ? `Tu prueba termina el ${dmyL(shop.trial_ends)}.` : "",
+    const t = { prueba: !shop.alfa && daysTo(shop.trial_ends) <= 5 ? `Tu prueba termina el ${dmyL(shop.trial_ends)}.` : "",
       prueba_vencida: `Tu prueba terminó el ${dmyL(shop.trial_ends)}. Tu tienda no se ve y no podés hacer cambios, pero tus datos siguen guardados.`,
       atrasada: `Tu pago venció el ${dmyL(shop.paid_until)}. Tu tienda sigue funcionando.`,
       bloqueada: `Tu pago venció el ${dmyL(shop.paid_until)}. Podés atender pedidos, pero no cambiar productos ni ajustes.`,
@@ -175,12 +175,12 @@
     const [label, cls] = window.Studio.STATE[shop.state], wa = String(cfg.whatsapp || "").replace(/\D/g, "");
     const left = Math.max(0, shop.months_initial - shop.months_paid);
     main.innerHTML = `<div class="pg-head"><div><h2>Mi plan</h2><p class="muted">PixelPy Store para ${esc(shop.name)}</p></div></div>
-      <section class="card2 plan"><div class="card2-h"><h3>${shop.paid_until ? `Pago al día hasta el ${dmyL(shop.paid_until)}` : `Prueba gratis hasta el ${dmyL(shop.trial_ends)}`}</h3><span class="st ${cls}">${label}</span></div>
-        <p><b class="big">${esc(cfg.currency)} ${num(planPrice(shop))}</b> por mes</p>
-        <p class="muted">${left && shop.price_initial !== shop.price_normal ? `Precio de ${left === 1 ? "tu próximo mes" : `tus próximos ${left} meses`}. Después, ${esc(cfg.currency)} ${num(shop.price_normal)} por mes.` : "Sin comisión por venta."}</p></section>
+      <section class="card2 plan"><div class="card2-h"><h3>${shop.paid_until ? `Pago al día hasta el ${dmyL(shop.paid_until)}` : shop.alfa && daysTo(shop.trial_ends) < 0 ? "Piloto gratis" : `Prueba gratis hasta el ${dmyL(shop.trial_ends)}`}</h3><span class="st ${cls}">${label}</span></div>
+        <p><b class="big">${shop.alfa ? "Gratis" : `${esc(cfg.currency)} ${num(planPrice(shop))}`}</b> ${shop.alfa ? "durante el piloto" : "por mes"}</p>
+        <p class="muted">${shop.alfa ? `Estamos en fase alfa y no se cobra. En la beta: ${left && shop.price_initial !== shop.price_normal ? `${esc(cfg.currency)} ${num(shop.price_initial)} por mes los primeros ${left} meses y después ` : ""}${esc(cfg.currency)} ${num(shop.price_normal)} por mes. Te avisamos antes.` : left && shop.price_initial !== shop.price_normal ? `Precio de ${left === 1 ? "tu próximo mes" : `tus próximos ${left} meses`}. Después, ${esc(cfg.currency)} ${num(shop.price_normal)} por mes.` : "Sin comisión por venta."}</p></section>${shop.alfa ? "" : `
       <section class="card2"><div class="card2-h"><h3>Cómo pagar</h3></div>${p.billing ? `<p class="desc full">${esc(p.billing)}</p>` : `<p class="muted">Escribinos y te pasamos los datos para transferir.</p>`}
-        ${wa ? `<a class="btn wa-btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hola! Les paso el comprobante de mi tienda ${shop.name} (${shop.slug}).`)}">${icons.wa} Enviar comprobante</a>` : ""}</section>
-      <section class="card2"><div class="card2-h"><h3>Pagos registrados</h3></div>${p.payments.length ? `<table class="tbl2"><tbody>${p.payments.map((x) => `<tr><td>${fmtDate(x.created_at)}<small>${esc(x.method)}</small></td><td>${x.months} ${x.months === 1 ? "mes" : "meses"}<small>hasta ${dmyL(x.until)}</small></td><td class="r"><b>${esc(cfg.currency)} ${num(x.amount)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Todavía no hay pagos.</p>`}</section>`;
+        ${wa ? `<a class="btn wa-btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hola! Les paso el comprobante de mi tienda ${shop.name} (${shop.slug}).`)}">${icons.wa} Enviar comprobante</a>` : ""}</section>`}
+      ${shop.alfa ? "" : `<section class="card2"><div class="card2-h"><h3>Pagos registrados</h3></div>${p.payments.length ? `<table class="tbl2"><tbody>${p.payments.map((x) => `<tr><td>${fmtDate(x.created_at)}<small>${esc(x.method)}</small></td><td>${x.months} ${x.months === 1 ? "mes" : "meses"}<small>hasta ${dmyL(x.until)}</small></td><td class="r"><b>${esc(cfg.currency)} ${num(x.amount)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Todavía no hay pagos.</p>`}</section>`}`;
   }
 
   // Menú "Más" del celular

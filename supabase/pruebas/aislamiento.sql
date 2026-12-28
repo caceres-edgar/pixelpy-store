@@ -100,6 +100,9 @@ select pg_temp.igual('al cancelar vuelve el stock de Ana', (select stock from pu
 -- Estados del plan
 select pg_temp.soy('e');
 select pg_temp.igual('Studio ve las 3 tiendas', jsonb_array_length(public.studio_overview() -> 'stores'), 3);
+select pg_temp.igual('en alfa, la prueba cumplida no cierra', public.studio_update_store((select id from t where k = 'a'), '{"trial_ends":"2020-01-01"}') ->> 'state', 'prueba');
+select public.studio_save_config('{"phase":"beta"}', null);
+select pg_temp.igual('al pasar a beta tiene 10 días más', (select x ->> 'trial_ends' from jsonb_array_elements(public.studio_overview() -> 'stores') x where x ->> 'slug' = 'ana'), ((public.studio_overview() #>> '{stores,0,today}')::date + 10)::text);
 select pg_temp.igual('prueba vencida cierra la tienda', public.studio_update_store((select id from t where k = 'a'), jsonb_build_object('trial_ends', public.studio_overview() #>> '{stores,0,today}')::jsonb || '{"trial_ends":"2020-01-01"}') ->> 'state', 'prueba_vencida');
 select pg_temp.soy('a');
 select pg_temp.igual('con la prueba vencida no se edita', pg_temp.filas($q$update public.products set price = 1$q$), 0);
