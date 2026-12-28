@@ -21,7 +21,7 @@ window.TIENDA_SEED = (() => { const d = new Date(); d.setDate(d.getDate() + 3); 
     payments: ["Contraentrega", "Transferencia"],
     free_shipping_min: 300000,
     min_order: 0,
-    transfer_info: "Banco: (completar)\nCuenta: (completar)\nTitular: (completar)\nEnviá el comprobante por WhatsApp."
+    transfer_info: "Banco: (ejemplo)\nCuenta: (ejemplo)\nTitular: (ejemplo)\nEnviá el comprobante por WhatsApp."
   },
   categories: [
     { id: "c-gadgets", name: "Gadgets", image: "img/p2.jpg", position: 1, active: true },
@@ -130,4 +130,30 @@ window.TIENDA_SAMPLE_ORDERS = function () {
     }
     return out;
   }
+};
+
+// Base de una tienda nueva: nada de datos de otra.
+window.TIENDA_BLANK = {
+  name: "", tagline: "", about: "", logo: "", logo_light: "", accent: "#FEED00", accent_light: "#312682", currency: "Gs.",
+  whatsapp: "", instagram: "", facebook: "", tiktok: "", address: "", schedule: "", announcement: "",
+  delivery: [], payments: [], free_shipping_min: 0, min_order: 0, transfer_info: "",
+  legal: { owner: "", ruc: "", address: "", email: "", returns: "" }
+};
+
+// Clientes de ejemplo para el panel de Studio en modo demo
+window.STUDIO_SEED = function () {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const st = (slug, name, x) => Object.assign({ id: "s-" + slug, slug, name, domain: null, published: true, status: "activa", trial_ends: day(-30), paid_until: null, months_paid: 0, price_initial: 40000, months_initial: 3, price_normal: 110000, note: "", created_at: new Date(Date.now() - 45 * 864e5).toISOString(), email: slug + "@ejemplo.com", whatsapp: "595981555000", products: 0, orders: 0, last_order: null, sample: true }, x);
+  return {
+    config: { phase: "alfa", signup_open: true, trial_days: 30, price_initial: 40000, months_initial: 3, price_normal: 110000, currency: "Gs.", notice_days: 10, lock_days: 0, close_days: 0, max_stores: 2, max_products: 200, whatsapp: "" },
+    billing: "Banco: (ejemplo)\nCuenta: (ejemplo)\nTitular: (ejemplo)",
+    user: null, payments: [],
+    stores: [
+      st("pixelpy", "PixelPy Store", { paid_until: "2099-12-31", price_initial: 0, price_normal: 0, note: "Tienda propia", email: "studio@ejemplo.com", sample: false }),
+      st("dulce-hogar", "Dulce Hogar", { trial_ends: day(12), products: 46, orders: 31, last_order: new Date(Date.now() - 864e5).toISOString() }),
+      st("moda-lua", "Moda Lua", { trial_ends: day(-16), products: 88, orders: 12, last_order: new Date(Date.now() - 6 * 864e5).toISOString() }),
+      st("vivero-ita", "Vivero Itá", { trial_ends: day(5), products: 9, orders: 2, last_order: new Date(Date.now() - 2 * 864e5).toISOString() }),
+      st("tecno-sur", "Tecno Sur", { trial_ends: day(-3), published: false, products: 1 })
+    ]
+  };
 };

@@ -3,7 +3,7 @@
   const UI = window.UI;
   const { esc, num, safeUrl, icons, modal, confirmDialog, toast } = UI;
   const DB = window.DB;
-  let root, S, cats = [], prods = [], orders = [], coupons = [], drafts = [], igPosts = [], contacts = [];
+  let root, shop, S, cats = [], prods = [], orders = [], coupons = [], drafts = [], igPosts = [], contacts = [];
   const Shop = window.Shop;
   let tab = "resumen";
   const selected = new Set();
@@ -28,6 +28,7 @@
     inventario: I('<path d="M3 3h18v4H3zM5 7v14h14V7M10 11h4"/>'),
     categorias: icons.grid.replace('width="20" height="20"', 'width="18" height="18"'),
     cupones: icons.tag.replace('width="20" height="20"', 'width="18" height="18"'),
+    plan: icons.pxPay.replace('width="20" height="20"', 'width="18" height="18"'),
     reportes: I('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
     ajustes: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     store: icons.pxStore.replace('width="20" height="20"', 'width="18" height="18"'),
@@ -56,28 +57,10 @@
   const bindPager = (main) => main.querySelectorAll("[data-pg]").forEach((b) => b.addEventListener("click", () => { st8[b.dataset.pg] = Number(b.dataset.to); draw(); }));
   const lowStock = () => prods.filter((p) => p.active !== false && Shop.stockOf(p) <= 5).sort((a, b) => Shop.stockOf(a) - Shop.stockOf(b));
 
-  // ---------- LOGIN ----------
-  async function loginView() {
-    root.innerHTML = `<div class="login2">
-      <div class="login-art"><div>${safeUrl(S.logo) ? `<img src="${esc(safeUrl(S.logo))}" alt="" class="login-logo">` : ""}<h2>${esc(S.name)}</h2><p>Gestioná pedidos, productos, precios, stock y promociones desde un solo lugar.</p>
-        <ul><li>Importá tu catálogo desde Excel</li><li>Cambiá precios en masa con historial y deshacer</li><li>Cupones, ofertas con fecha y reportes</li></ul></div></div>
-      <form id="lf" class="form login-form">
-        <h1>Iniciar sesión</h1><p class="muted">Panel de administración</p>
-        ${DB.mode === "demo" ? `<p class="note">Modo demo: los cambios se guardan solo en este navegador. Contraseña: <b>admin123</b></p>` : ""}
-        <label>Email<input id="lf-email" type="email" autocomplete="username" ${DB.mode === "demo" ? 'value="demo@tienda"' : "required"}></label>
-        <label>Contraseña<input id="lf-pass" type="password" autocomplete="current-password" required autofocus></label>
-        <button class="btn block">Entrar</button>
-        <a class="link center" href="#">Volver a la tienda</a>
-      </form></div>`;
-    root.querySelector("#lf").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try { await DB.login(root.querySelector("#lf-email").value.trim(), root.querySelector("#lf-pass").value); mountPanel(); }
-      catch (er) { toast(er.message, true); }
-    });
-  }
-
   // ---------- SHELL ----------
-  const NAV = [["resumen", "Inicio"], ["pedidos", "Pedidos"], ["productos", "Productos"], ["clientes", "Clientes"], ["cupones", "Cupones"], ["instagram", "Instagram"], ["reportes", "Reportes"], ["ajustes", "Ajustes"]];
+  const NAV = [["resumen", "Inicio"], ["pedidos", "Pedidos"], ["productos", "Productos"], ["clientes", "Clientes"], ["cupones", "Cupones"], ["instagram", "Instagram"], ["reportes", "Reportes"], ["plan", "Mi plan"], ["ajustes", "Ajustes"]];
+  // Instagram se muestra solo si hay publicaciones: la conexión con Meta todavía no está disponible.
+  const nav = () => NAV.filter(([id]) => id !== "instagram" || igPosts.length || drafts.length);
   const MAIN_TABS = ["resumen", "pedidos", "productos"];
   // Vistas que viven dentro de otra sección
   const PARENT = { inventario: "productos", categorias: "productos", contactos: "clientes" };
@@ -94,23 +77,27 @@
     if (id === "instagram" && drafts.length) return `<i class="nbadge">${drafts.length}</i>`;
     return "";
   };
+  const demoData = () => (DB.mode === "demo" && shop.slug === "pixelpy" ? " Datos de ejemplo." : "");
+  const shopUrl = () => (shop.open ? window.Tenant.storeUrl(shop) : window.Tenant.previewUrl(shop.slug));
+  const salir = async () => { await DB.studio.logout(); location.href = window.Tenant.base + "#entrar"; };
   async function mountPanel() {
     root.innerHTML = `<div class="adm">
       <aside class="side-nav" id="sn">
         <div class="sn-brand">${safeUrl(S.logo) ? `<img src="${esc(safeUrl(S.logo))}" alt="">` : ""}<div><b class="a-brand${safeUrl(S.logo) ? " sr-only" : ""}">${esc(S.name)}</b><small>Panel de administración</small></div></div>
         <nav id="sn-nav"></nav>
         <div class="sn-foot">${DB.mode === "demo" ? `<span class="pill-demo">Modo demo</span>` : ""}
-          <a class="sn-link" href="#">${NI.store}<span>Ver tienda</span></a><button class="sn-link" id="logout">${NI.out}<span>Salir</span></button></div>
+          <a class="sn-link" href="${esc(shopUrl())}">${NI.store}<span>Ver tienda</span></a><a class="sn-link" href="${esc(window.Tenant.base)}#mis-tiendas">${icons.grid.replace('width="20" height="20"', 'width="18" height="18"')}<span>Mis tiendas</span></a><button class="sn-link" id="logout">${NI.out}<span>Salir</span></button></div>
       </aside>
       <div class="adm-body">
         <header class="topbar"><h1 id="tb-title"></h1>
           <div class="gsearch"><span>${icons.search}</span><input id="gs" type="search" placeholder="Buscar pedidos, productos, clientes…  ( / )" autocomplete="off"><div class="gs-res" id="gs-res" hidden></div></div>
           ${UI.themeBtn()}
           <button class="btn sm" id="tb-new">${icons.plus}<span class="hide-m">Nuevo producto</span></button></header>
+        <div id="a-notice"></div>
         <main class="adm-main" id="a-main"><p class="muted">Cargando…</p></main>
       </div>
       <nav class="tabbar" id="tabbar" aria-label="Secciones"></nav></div>`;
-    root.querySelector("#logout").addEventListener("click", async () => { await DB.logout(); loginView(); });
+    root.querySelector("#logout").addEventListener("click", salir);
     ["#sn-nav", "#tabbar"].forEach((x) => root.querySelector(x).addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); }));
     root.querySelector("#a-main").addEventListener("click", (e) => { const b = e.target.closest("[data-view-tab]"); if (b) go(b.dataset.viewTab); });
     root.querySelector("#tb-new").addEventListener("click", () => editProduct(null));
@@ -128,21 +115,80 @@
   }
   function draw() {
     const sec = sectionOf(tab);
-    root.querySelector("#sn-nav").innerHTML = NAV.map(([id, n]) => `<button class="sn-link${sec === id ? " on" : ""}" data-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}</button>`).join("");
+    root.querySelector("#sn-nav").innerHTML = nav().map(([id, n]) => `<button class="sn-link${sec === id ? " on" : ""}" data-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}</button>`).join("");
     const inMore = !MAIN_TABS.includes(sec);
     root.querySelector("#tabbar").innerHTML = NAV.filter(([id]) => MAIN_TABS.includes(id)).map(([id, n]) => `<button data-tab="${id}" class="${sec === id ? "on" : ""}">${NI[id]}<span>${n}</span>${badge(id)}</button>`).join("") +
       `<button data-tab="mas" class="${inMore ? "on" : ""}">${NI.menu}<span>Más</span>${badge("instagram")}</button>`;
     root.querySelector("#tb-title").textContent = sec === "mas" ? "Más" : NAV.find((x) => x[0] === sec)[1];
     const main = root.querySelector("#a-main");
-    ({ mas: drawMore, contactos: drawContacts, instagram: drawInstagram, resumen: drawSummary, pedidos: drawOrders, productos: drawProducts, inventario: drawInventory, categorias: drawCategories, cupones: drawCoupons, clientes: drawCustomers, reportes: drawReports, ajustes: drawSettings })[tab](main);
+    drawNotice();
+    ({ mas: drawMore, contactos: drawContacts, instagram: drawInstagram, resumen: drawSummary, pedidos: drawOrders, productos: drawProducts, inventario: drawInventory, categorias: drawCategories, cupones: drawCoupons, clientes: drawCustomers, reportes: drawReports, plan: drawPlan, ajustes: drawSettings })[tab](main);
+  }
+
+  // Aviso del plan arriba del panel, solo cuando hay algo que hacer.
+  const dmyL = (d) => (d ? d.split("-").reverse().join("/") : "");
+  const daysTo = (d) => Math.round((new Date(d) - new Date(shop.today)) / 864e5);
+  function drawNotice() {
+    const t = { prueba: !shop.alfa && daysTo(shop.trial_ends) <= 5 ? `Tu prueba termina el ${dmyL(shop.trial_ends)}.` : "",
+      prueba_vencida: `Tu prueba terminó el ${dmyL(shop.trial_ends)}. Tu tienda no se ve y no podés hacer cambios, pero tus datos siguen guardados.`,
+      atrasada: `Tu pago venció el ${dmyL(shop.paid_until)}. Tu tienda sigue funcionando.`,
+      bloqueada: `Tu pago venció el ${dmyL(shop.paid_until)}. Podés atender pedidos, pero no cambiar productos ni ajustes.`,
+      cerrada: "Tu tienda está cerrada. Tus datos siguen guardados.", pausada: "Tu tienda está en pausa. Escribinos para reactivarla." }[shop.state] || "";
+    root.querySelector("#a-notice").innerHTML = t && tab !== "plan" ? `<div class="notice"><span>${esc(t)}</span><button class="btn sm" id="nt-plan">Ver mi plan</button></div>` : "";
+    const b = root.querySelector("#nt-plan"); if (b) b.addEventListener("click", () => go("plan"));
+  }
+
+  // Primeros pasos: se muestra en Inicio hasta que la tienda se publica.
+  function firstSteps(box) {
+    if (shop.published) { box.innerHTML = ""; return; }
+    const l = S.legal || {}, live = prods.some((p) => p.active !== false);
+    const steps = [
+      [live, "Cargá tu primer producto", "Con foto, nombre y precio. Si tenés muchos, importalos desde Excel.", live ? "Agregar otro" : "Agregar producto", () => editProduct(null)],
+      [!!(l.owner && l.address && l.email), "Completá los datos del titular", "Nombre, domicilio y correo. Tus clientes los ven al pie de la tienda.", "Completar", () => { go("ajustes"); const f = root.querySelector("#f-legal"); f.scrollIntoView(); f.querySelector("input").focus({ preventScroll: true }); }],
+      [!!(S.payments || []).length && !!(S.delivery || []).length, "Definí cómo entregás y cobrás", "Formas de entrega con su costo y formas de pago.", "Revisar", () => go("ajustes")],
+      [!!(S.logo || S.logo_light), "Subí tu logo", "Es opcional: sin logo se muestra el nombre.", "Subir", () => go("ajustes")]
+    ];
+    const ready = steps[0][0] && steps[1][0];
+    box.innerHTML = `<section class="card2 steps"><div class="card2-h"><h3>Prepará tu tienda para publicarla</h3><a class="link" href="${esc(window.Tenant.previewUrl(shop.slug))}">Ver cómo queda</a></div>
+      ${steps.map(([ok, n, d, b], i) => `<div class="step${ok ? " ok" : ""}"><i aria-hidden="true">${ok ? "✓" : ""}</i><div class="grow"><b>${n}</b><small class="muted">${d}</small></div><button class="btn ghost sm" data-step="${i}">${b}</button></div>`).join("")}
+      <button class="btn block" id="st-pub"${ready ? "" : " disabled"}>Publicar mi tienda</button>${ready ? "" : `<p class="muted small">Para publicar hacen falta un producto y los datos del titular.</p>`}</section>`;
+    box.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => steps[Number(b.dataset.step)][4]()));
+    box.querySelector("#st-pub").addEventListener("click", async () => {
+      shop = await run(() => DB.studio.publish(shop.id, true));
+      await mountPanel(); published();
+    });
+  }
+  function published() {
+    const u = window.Tenant.storeUrl(shop);
+    const m = modal(`<div class="pad info"><h2>Tu tienda ya está publicada</h2><p>Compartí esta dirección con tus clientes:</p><p class="pub-url"><b>${esc(u.replace(/^https?:\/\//, ""))}</b></p>
+      <div class="row wrap-row"><button class="btn" id="pb-copy">Copiar dirección</button><a class="btn ghost" href="${esc(u)}">Abrir mi tienda</a></div><p class="muted small">En Ajustes tenés el código QR y un link para cada red.</p></div>`);
+    m.q("#pb-copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(u); toast("Dirección copiada"); } catch (e) { toast(u); } });
+  }
+
+  // ---------- MI PLAN ----------
+  const planPrice = (s) => (s.months_paid < s.months_initial ? s.price_initial : s.price_normal);
+  async function drawPlan(main) {
+    main.innerHTML = `<p class="muted">Cargando…</p>`;
+    const [p, cfg] = await run(() => Promise.all([DB.studio.plan(shop.id), DB.studio.config()]));
+    if (tab !== "plan") return;
+    shop = p.store;
+    const [label, cls] = window.Studio.STATE[shop.state], wa = String(cfg.whatsapp || "").replace(/\D/g, "");
+    const left = Math.max(0, shop.months_initial - shop.months_paid);
+    main.innerHTML = `<div class="pg-head"><div><h2>Mi plan</h2><p class="muted">PixelPy Store para ${esc(shop.name)}</p></div></div>
+      <section class="card2 plan"><div class="card2-h"><h3>${shop.paid_until ? `Pago al día hasta el ${dmyL(shop.paid_until)}` : shop.alfa && daysTo(shop.trial_ends) < 0 ? "Piloto gratis" : `Prueba gratis hasta el ${dmyL(shop.trial_ends)}`}</h3><span class="st ${cls}">${label}</span></div>
+        <p><b class="big">${shop.alfa ? "Gratis" : `${esc(cfg.currency)} ${num(planPrice(shop))}`}</b> ${shop.alfa ? "durante el piloto" : "por mes"}</p>
+        <p class="muted">${shop.alfa ? `Estamos en fase alfa y no se cobra. En la beta: ${left && shop.price_initial !== shop.price_normal ? `${esc(cfg.currency)} ${num(shop.price_initial)} por mes los primeros ${left} meses y después ` : ""}${esc(cfg.currency)} ${num(shop.price_normal)} por mes. Te avisamos antes.` : left && shop.price_initial !== shop.price_normal ? `Precio de ${left === 1 ? "tu próximo mes" : `tus próximos ${left} meses`}. Después, ${esc(cfg.currency)} ${num(shop.price_normal)} por mes.` : "Sin comisión por venta."}</p></section>${shop.alfa ? "" : `
+      <section class="card2"><div class="card2-h"><h3>Cómo pagar</h3></div>${p.billing ? `<p class="desc full">${esc(p.billing)}</p>` : `<p class="muted">Escribinos y te pasamos los datos para transferir.</p>`}
+        ${wa ? `<a class="btn wa-btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hola! Les paso el comprobante de mi tienda ${shop.name} (${shop.slug}).`)}">${icons.wa} Enviar comprobante</a>` : ""}</section>`}
+      ${shop.alfa ? "" : `<section class="card2"><div class="card2-h"><h3>Pagos registrados</h3></div>${p.payments.length ? `<table class="tbl2"><tbody>${p.payments.map((x) => `<tr><td>${fmtDate(x.created_at)}<small>${esc(x.method)}</small></td><td>${x.months} ${x.months === 1 ? "mes" : "meses"}<small>hasta ${dmyL(x.until)}</small></td><td class="r"><b>${esc(cfg.currency)} ${num(x.amount)}</b></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Todavía no hay pagos.</p>`}</section>`}`;
   }
 
   // Menú "Más" del celular
   function drawMore(main) {
-    main.innerHTML = `<div class="more-list">${NAV.filter(([id]) => !MAIN_TABS.includes(id)).map(([id, n]) => `<button data-go-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}${icons.right}</button>`).join("")}
-      <a href="#">${NI.store}<span>Ver tienda</span>${icons.right}</a><button id="more-out">${NI.out}<span>Salir</span></button></div>${DB.mode === "demo" ? `<p class="muted small">Modo demo: los cambios se guardan solo en este navegador.</p>` : ""}`;
+    main.innerHTML = `<div class="more-list">${nav().filter(([id]) => !MAIN_TABS.includes(id)).map(([id, n]) => `<button data-go-tab="${id}">${NI[id]}<span>${n}</span>${badge(id)}${icons.right}</button>`).join("")}
+      <a href="${esc(shopUrl())}">${NI.store}<span>Ver tienda</span>${icons.right}</a><a href="${esc(window.Tenant.base)}#mis-tiendas">${icons.grid}<span>Mis tiendas</span>${icons.right}</a><button id="more-out">${NI.out}<span>Salir</span></button></div>${DB.mode === "demo" ? `<p class="muted small">Modo demo: los cambios se guardan solo en este navegador.</p>` : ""}`;
     main.querySelectorAll("[data-go-tab]").forEach((b) => b.addEventListener("click", () => go(b.dataset.goTab)));
-    main.querySelector("#more-out").addEventListener("click", async () => { await DB.logout(); loginView(); });
+    main.querySelector("#more-out").addEventListener("click", salir);
   }
 
   // Excel, precios en masa e historial, juntos para no ocupar la pantalla
@@ -207,8 +253,8 @@
     const byStatus = STATUSES.map(([s, n]) => [s, n, orders.filter((o) => inRange(o, from) && o.status === s).length]).filter((x) => x[2]);
     const totSt = byStatus.reduce((a, x) => a + x[2], 0) || 1;
     const fmtD = (d) => d.toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit" });
-    main.innerHTML = `
-      <div class="pg-head"><div><h2>Hola 👋</h2><p class="muted">Así va tu tienda en los últimos ${P} días.${DB.mode === "demo" ? " Datos de ejemplo." : ""}</p></div>
+    main.innerHTML = `<div id="first-steps"></div>
+      <div class="pg-head"><div><h2>Hola 👋</h2><p class="muted">Así va tu tienda en los últimos ${P} días.${demoData()}</p></div>
         <div class="seg" id="per">${[7, 30, 90].map((d) => `<button data-per="${d}" class="${P === d ? "on" : ""}">${d} días</button>`).join("")}</div></div>
       <div class="kpis4">
         <div class="kpi2"><span>Ventas</span><b>${money(sumT(cur))}</b>${delta(sumT(cur), sumT(prev))}<small>vs. ${P} días anteriores</small></div>
@@ -236,6 +282,7 @@
         <section class="card2"><div class="card2-h"><h3>Stock bajo</h3><button class="link" data-goto="inventario">Ver stock</button></div>
           ${low.length ? `<div class="tops">${low.slice(0, 5).map((p) => `<div class="top-i">${thumb(p.images && p.images[0], p.name)}<div class="grow"><b>${esc(p.name)}</b><small class="muted">${esc(p.sku || "")}</small></div><span class="st ${Shop.stockOf(p) <= 0 ? "st-cancelado" : "st-nuevo"}">${Shop.stockOf(p) <= 0 ? "Agotado" : "Quedan " + Shop.stockOf(p)}</span></div>`).join("")}</div>` : `<p class="muted">Todo con stock suficiente.</p>`}</section>
       </div>`;
+    firstSteps(main.querySelector("#first-steps"));
     main.querySelectorAll("[data-per]").forEach((b) => b.addEventListener("click", () => { st8.period = Number(b.dataset.per); draw(); }));
     main.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.st) { st8.ost = b.dataset.st; st8.opage = 1; } go(b.dataset.goto); }));
     main.querySelectorAll("[data-order]").forEach((r) => r.addEventListener("click", () => openOrder(r.dataset.order)));
@@ -254,7 +301,7 @@
     const rows = list.slice((st8.opage - 1) * PAGE, st8.opage * PAGE);
     const units = (o) => (o.items || []).reduce((a, i) => a + i.qty, 0);
     main.innerHTML = `
-      <div class="pg-head"><div><h2>Pedidos</h2><p class="muted">${orders.length} en total${DB.mode === "demo" ? " · pedidos de ejemplo" : ""}</p></div>
+      <div class="pg-head"><div><h2>Pedidos</h2><p class="muted">${orders.length} en total${demoData() && " · pedidos de ejemplo"}</p></div>
         <div class="row"><button class="btn ghost sm" id="o-exp">${NI.dl} Exportar</button><button class="btn ghost sm" id="o-refresh">Actualizar</button></div></div>
       <div class="tabs-line">${[["todos", "Todos"], ...STATUSES].map(([id, n]) => `<button class="${st8.ost === id ? "on" : ""}" data-of="${id}">${n} <small>${id === "todos" ? orders.length : orders.filter((o) => o.status === id).length}</small></button>`).join("")}</div>
       <div class="card2 flush">
@@ -434,7 +481,7 @@
     }
   }
 
-  function imagesEditor(m, images) {
+  function imagesEditor(m, images, logo) {
     const box = m.q("#imgs");
     const drawImgs = () => {
       box.innerHTML = images.map((u, i) => `<div class="im">${thumb(u)}${i === 0 ? `<span class="main-tag">Principal</span>` : `<button type="button" class="mini" data-first="${i}" title="Hacer principal">${icons.up}</button>`}<button type="button" class="mini rm" data-rmimg="${i}" title="Quitar">${icons.x}</button></div>`).join("") +
@@ -443,7 +490,7 @@
         const files = [...e.target.files];
         for (const f of files) {
           box.classList.add("busy");
-          try { images.push(await DB.uploadImage(f)); } catch (er) { toast("No se pudo subir la imagen: " + er.message, true); }
+          try { images.push(await DB.uploadImage(f, logo)); } catch (er) { toast("No se pudo subir la imagen: " + er.message, true); }
           box.classList.remove("busy");
         }
         drawImgs();
@@ -480,7 +527,7 @@
           <label>Nombre de la opción<input id="pf-vlabel" value="${esc(p.variant_label || "")}" placeholder="Color, Modelo, Talle…"></label>
           <div id="pf-vars"></div><button type="button" class="btn ghost sm" id="pf-vadd">${icons.plus} Agregar variante</button>
         </fieldset>
-        <div class="two"><label>Código (SKU)<input id="pf-sku" value="${esc(p.sku || "")}" placeholder="PX-009"></label>
+        <div class="two"><label>Código (SKU)<input id="pf-sku" value="${esc(p.sku || "")}" placeholder="Opcional"></label>
         <label>Orden en la tienda<input id="pf-pos" type="number" step="1" value="${esc(p.position || 0)}"></label></div>
         <label>Foto desde un link<div class="row"><input id="pf-url" placeholder="https://…" class="grow"><button type="button" class="btn ghost sm" id="pf-addurl">Agregar</button></div></label>
         <div class="checks"><label class="check"><input type="checkbox" id="pf-feat"${p.featured ? " checked" : ""}> Destacado</label>
@@ -583,7 +630,7 @@
     const kLabel = (k) => (st8.rview === "dia" ? k.split("-").reverse().join("/") : k);
     const col1 = { origen: "Origen", dia: "Fecha", producto: "Producto", categoria: "Categoría", pago: "Forma de pago", cupon: "Cupón", cliente: "Cliente" }[st8.rview];
     main.innerHTML = `
-      <div class="pg-head"><div><h2>Reportes</h2><p class="muted">Sin pedidos cancelados.${DB.mode === "demo" ? " Datos de ejemplo." : ""}</p></div>
+      <div class="pg-head"><div><h2>Reportes</h2><p class="muted">Sin pedidos cancelados.${demoData()}</p></div>
         <div class="row"><div class="seg">${[[7, "7 días"], [30, "30 días"], [90, "90 días"], [0, "Todo"]].map(([d, l]) => `<button data-rp="${d}" class="${P === d ? "on" : ""}">${l}</button>`).join("")}</div><button class="btn ghost sm" id="r-exp">${NI.dl} Exportar</button></div></div>
       <div class="kpis4">
         <div class="kpi2"><span>Ventas</span><b>${money(total)}</b></div>
@@ -665,13 +712,13 @@
 
   // ---------- COMPARTIR / QR ----------
   function shareBox(box) {
-    const base = location.href.split("#")[0].split("?")[0];
+    const link = (o) => window.Tenant.storeUrl(shop, { o });
     const links = [["qr", "Código QR (para imprimir)"], ["instagram", "Bio de Instagram"], ["estado", "Estados de WhatsApp"]];
     let qr = null;
-    try { qr = window.qrcode(0, "M"); qr.addData(base + "?o=qr"); qr.make(); } catch (e) { qr = null; }
+    try { qr = window.qrcode(0, "M"); qr.addData(link("qr")); qr.make(); } catch (e) { qr = null; }
     box.innerHTML = `<div class="share-grid"><div class="qr-box">${qr ? qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) : `<p class="muted">No se pudo generar el QR.</p>`}
         <div class="row"><button type="button" class="btn ghost sm" id="qr-png">PNG</button><button type="button" class="btn ghost sm" id="qr-svg">SVG</button></div></div>
-      <div class="grow">${links.map(([k, l]) => `<label>${l}<div class="row"><input readonly value="${esc(base + "?o=" + k)}" class="grow"><button type="button" class="btn ghost sm" data-copy="${esc(base + "?o=" + k)}">Copiar</button></div></label>`).join("")}
+      <div class="grow">${links.map(([k, l]) => `<label>${l}<div class="row"><input readonly value="${esc(link(k))}" class="grow"><button type="button" class="btn ghost sm" data-copy="${esc(link(k))}">Copiar</button></div></label>`).join("")}
         <p class="muted small">Cada link marca de dónde viene el pedido. Lo ves en Reportes, en "Por origen".</p></div></div>`;
     box.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Link copiado"); } catch (e) { toast(b.dataset.copy); } }));
     const dl = (href, name) => { const a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
@@ -744,7 +791,7 @@
     const state = (c) => !c.active ? ["Pausado", "st-cancelado"] : c.ends && t > c.ends ? ["Vencido", "st-cancelado"] : c.starts && t < c.starts ? ["Programado", "st-confirmado"] : c.max_uses && (c.uses || 0) >= c.max_uses ? ["Agotado", "st-cancelado"] : ["Activo", "st-entregado"];
     main.innerHTML = `
       <div class="a-head"><h2>Códigos promocionales</h2><button class="btn" id="c-new">${icons.plus} Nuevo cupón</button></div>
-      <p class="muted small">Los clientes ingresan el código en el carrito. Los marcados como "visibles" aparecen en la tienda para tocar y usar.${DB.mode === "demo" ? " Cupones de ejemplo." : ""}</p>
+      <p class="muted small">Los clientes ingresan el código en el carrito. Los marcados como "visibles" aparecen en la tienda para tocar y usar.${demoData() && " Cupones de ejemplo."}</p>
       <div class="olist">${coupons.map((c) => { const [lbl, cls] = state(c); return `<div class="crow">
         <div class="cp-tag">${esc(c.code)}</div>
         <div class="grow"><b>${cpType(c)}</b> <span class="muted">${esc(c.description || "")}</span>
@@ -790,7 +837,7 @@
       <div class="row end"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, { wide: true });
     const sync = () => { const t = m.q("#cp-type").value; m.q("#cp-vals").style.display = t === "shipping" ? "none" : ""; m.q("#cp-max-l").style.display = t === "pct" ? "" : "none"; m.q("#cp-val-l").firstChild.textContent = t === "pct" ? "Porcentaje (%)" : "Monto (Gs.)"; };
     m.q("#cp-type").addEventListener("change", sync); sync();
-    m.q("#cp-gen").addEventListener("click", () => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; m.q("#cp-code").value = "PX" + Array.from({ length: 6 }, () => a[Math.floor(Math.random() * a.length)]).join(""); });
+    m.q("#cp-gen").addEventListener("click", () => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; m.q("#cp-code").value = Array.from({ length: 6 }, () => a[Math.floor(Math.random() * a.length)]).join(""); });
     m.q("#cf").addEventListener("submit", async (e) => {
       e.preventDefault();
       const code = m.q("#cp-code").value.trim().toUpperCase().replace(/\s+/g, "");
@@ -841,7 +888,7 @@
   // ---------- AJUSTES ----------
   function drawSettings(main) {
     const s = S;
-    const logo = s.logo ? [s.logo] : [];
+    const lg = s.legal || {}, logo = s.logo_light && s.logo_light !== s.logo ? [s.logo_light] : s.logo ? [s.logo] : [], logo0 = logo[0];
     main.innerHTML = `<form class="form settings" id="sf">
       <div class="a-head"><h2>Ajustes de la tienda</h2><button class="btn">Guardar cambios</button></div>
       <fieldset><legend>Identidad</legend>
@@ -859,6 +906,12 @@
         <div class="two"><label>Instagram (link)<input id="s-ig" value="${esc(s.instagram || "")}"></label><label>Facebook (link)<input id="s-fb" value="${esc(s.facebook || "")}"></label></div>
         <label>TikTok (link)<input id="s-tt" value="${esc(s.tiktok || "")}"></label>
       </fieldset>
+      <fieldset id="f-legal"><legend>Titular de la tienda</legend>
+        <p class="muted small">Se muestra al pie de tu tienda. La ley de comercio electrónico pide que tus clientes sepan a quién le compran.</p>
+        <div class="two"><label>Nombre o razón social<input id="s-l-owner" value="${esc(lg.owner || "")}"></label><label>RUC (si tenés)<input id="s-l-ruc" value="${esc(lg.ruc || "")}"></label></div>
+        <div class="two"><label>Domicilio<input id="s-l-addr" value="${esc(lg.address || "")}"></label><label>Correo<input id="s-l-email" type="email" value="${esc(lg.email || "")}"></label></div>
+        <label>Cambios, devoluciones y garantía<textarea id="s-l-ret" rows="3" placeholder="Contá cómo hacés los cambios, en cuántos días y qué garantía das">${esc(lg.returns || "")}</textarea></label>
+      </fieldset>
       <fieldset><legend>Venta</legend>
         <label>Moneda<input id="s-cur" value="${esc(s.currency || "Gs.")}"></label>
         <span class="lbl">Formas de entrega</span><div id="dl"></div><button type="button" class="btn ghost sm" id="dl-add">${icons.plus} Agregar forma de entrega</button>
@@ -867,11 +920,12 @@
         <div class="two"><label>Envío gratis desde (${esc(s.currency || "Gs.")}, 0 = no)<input id="s-free" type="number" min="0" step="1000" value="${esc(s.free_shipping_min || 0)}"></label>
         <label>Pedido mínimo (${esc(s.currency || "Gs.")}, 0 = sin mínimo)<input id="s-min" type="number" min="0" step="1000" value="${esc(s.min_order || 0)}"></label></div>
       </fieldset>
-      ${DB.mode === "demo" ? `<fieldset><legend>Modo demo</legend><p class="muted small">Estás en modo demo: todo se guarda en este navegador. Para usar la tienda de verdad, seguí el README (Supabase).</p><button type="button" class="btn danger ghost sm" id="s-reset">Restaurar datos de ejemplo</button></fieldset>` : ""}
+      ${shop.published ? `<fieldset><legend>Publicación</legend><p class="muted small">Si la ocultás, tus clientes no la ven hasta que la publiques de nuevo.</p><button type="button" class="btn danger ghost sm" id="s-hide">Ocultar mi tienda</button></fieldset>` : ""}
+      ${DB.mode === "demo" ? `<fieldset><legend>Modo demo</legend><p class="muted small">Estás en modo demo: todo se guarda en este navegador. </p><button type="button" class="btn danger ghost sm" id="s-reset">Restaurar datos de ejemplo</button></fieldset>` : ""}
       <div class="row end"><button class="btn">Guardar cambios</button></div>
     </form>`;
     const m = { q: (x) => main.querySelector(x), qa: (x) => [...main.querySelectorAll(x)] };
-    imagesEditor(m, logo);
+    imagesEditor(m, logo, true);
     shareBox(m.q("#share-box"));
     let deliv = JSON.parse(JSON.stringify(s.delivery || []));
     const drawDl = () => {
@@ -881,11 +935,14 @@
     m.q("#dl").addEventListener("input", (e) => { const t = e.target; if (t.dataset.dn) deliv[t.dataset.dn].name = t.value; if (t.dataset.dp) deliv[t.dataset.dp].price = Number(t.value) || 0; });
     m.q("#dl").addEventListener("click", (e) => { const b = e.target.closest("[data-drm]"); if (b) { deliv.splice(Number(b.dataset.drm), 1); drawDl(); } });
     m.q("#dl-add").addEventListener("click", () => { deliv.push({ name: "", price: 0 }); drawDl(); });
+    const hd = m.q("#s-hide");
+    if (hd) hd.addEventListener("click", async () => { if (!(await confirmDialog("¿Ocultar tu tienda? Tus clientes no van a poder verla ni comprar.", "Ocultar"))) return; shop = await run(() => DB.studio.publish(shop.id, false), "Tienda oculta"); await mountPanel(); go("resumen"); });
     const rs = m.q("#s-reset");
     if (rs) rs.addEventListener("click", async () => { if (await confirmDialog("¿Borrar todos los cambios de la demo y volver a los datos de ejemplo?", "Restaurar")) { await DB.resetDemo(); await reload(); draw(); toast("Datos restaurados"); } });
     m.q("#sf").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const ns = { ...S, name: m.q("#s-name").value.trim(), tagline: m.q("#s-tag").value.trim(), about: m.q("#s-about").value.trim(), logo: logo[0] || "",
+      const ns = { ...S, name: m.q("#s-name").value.trim(), tagline: m.q("#s-tag").value.trim(), about: m.q("#s-about").value.trim(), ...(logo[0] === logo0 ? {} : { logo: logo[0] || "", logo_light: "" }),
+        legal: { owner: m.q("#s-l-owner").value.trim(), ruc: m.q("#s-l-ruc").value.trim(), address: m.q("#s-l-addr").value.trim(), email: m.q("#s-l-email").value.trim(), returns: m.q("#s-l-ret").value.trim() },
         accent: m.q("#s-accent").value, accent_light: m.q("#s-accent-l").value, announcement: m.q("#s-ann").value.trim(),
         whatsapp: m.q("#s-wa").value.replace(/\D/g, ""), address: m.q("#s-addr").value.trim(), schedule: m.q("#s-sch").value.trim(),
         instagram: m.q("#s-ig").value.trim(), facebook: m.q("#s-fb").value.trim(), tiktok: m.q("#s-tt").value.trim(),
@@ -899,14 +956,16 @@
   }
 
   window.Admin = {
-    async mount(el) {
+    async mount(el, store) {
       root = el;
       root.className = "admin-root";
       document.body.classList.add("admin-mode");
+      shop = store; tab = "resumen"; selected.clear(); ctQuery = ""; custQuery = "";
+      Object.assign(st8, { oq: "", ost: "todos", odate: "all", opage: 1, pq: "", pcat: "", pstate: "all", ppage: 1, iq: "", ist: "all" });
       S = await DB.getSettings();
-      document.title = (S.name || "Tienda") + " · Admin";
+      document.title = (S.name || "Tienda") + " · Panel";
       UI.applyTheme(S);
-      if (await DB.session()) mountPanel(); else loginView();
+      await mountPanel();
     }
   };
 })();

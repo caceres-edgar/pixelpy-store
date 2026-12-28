@@ -2,11 +2,13 @@
 (function () {
   const { esc, num, safeUrl, icons, modal, toast } = window.UI;
   const { finalPrice, off, variants, stockOf, soldOut, endsIn, evalCoupon, needsAddress } = window.Shop;
-  let S, cats, prods, pubCoupons = [], igPosts = [], root;
+  let S, cats, prods, pubCoupons = [], igPosts = [], root, shop = {};
   let view = "all", query = "";
   let cart = [], coupon = null;
-  try { cart = JSON.parse(localStorage.getItem("tienda_cart") || "[]"); coupon = JSON.parse(localStorage.getItem("tienda_coupon") || "null"); } catch (e) {}
-  const saveCart = () => { try { localStorage.setItem("tienda_cart", JSON.stringify(cart)); localStorage.setItem("tienda_coupon", JSON.stringify(coupon)); } catch (e) {} updateCartBadge(); };
+  const K = (n) => `tienda_${n}:${shop.slug}`; // carrito, vistos y datos, separados por tienda
+  const read = (n, d) => { try { return JSON.parse(localStorage.getItem(K(n))) || d; } catch (e) { return d; } };
+  const write = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch (e) {} };
+  const saveCart = () => { write("cart", cart); write("coupon", coupon); updateCartBadge(); };
 
   const money = (n) => `${esc(S.currency || "Gs.")} ${num(n)}`;
   const img = (src, alt = "", cls = "") => {
@@ -17,10 +19,9 @@
   const visible = () => prods.filter((p) => p.active !== false);
   const inCat = (cid) => visible().filter((p) => (p.category_ids || []).includes(cid));
   const waNum = () => String(S.whatsapp || "").replace(/\D/g, "");
-  const baseUrl = () => location.href.split("#")[0].split("?")[0];
+  const linkTo = (p) => (shop.open ? window.Tenant.storeUrl(shop, { p }) : window.Tenant.previewUrl(shop.slug, p));
   const SOURCES = ["instagram", "estado", "qr", "whatsapp", "facebook", "tiktok"];
-  const source = () => { try { return sessionStorage.getItem("tienda_src") || "directo"; } catch (e) { return "directo"; } };
-  (() => { const o = new URLSearchParams(location.search).get("o"); if (o && SOURCES.includes(o.toLowerCase())) try { sessionStorage.setItem("tienda_src", o.toLowerCase()); } catch (e) {} })();
+  const source = () => { try { return sessionStorage.getItem(K("src")) || "directo"; } catch (e) { return "directo"; } };
 
   function card(p) {
     const o = off(p), e = endsIn(p);
@@ -96,6 +97,7 @@
     window.UI.applyTheme(S);
     const ann = S.announcement || (S.free_shipping_min ? `Envío gratis en compras desde ${S.currency} ${num(S.free_shipping_min)}` : "");
     root.innerHTML = `
+      ${shop.preview ? `<div class="preview-bar"><span>Vista previa: tu tienda todavía no es pública.</span><a href="${esc(window.Tenant.adminUrl(shop.slug))}">Volver al panel</a></div>` : ""}
       ${ann ? `<div class="announce">${esc(ann)}</div>` : ""}
       <header class="top wrap">
         <div class="brand">${window.UI.logoImgs(S, "logo")}<div class="brand-row"><h1${safeUrl(S.logo) || safeUrl(S.logo_light) ? ' class="sr-only"' : ""}>${esc(S.name)}</h1><button class="icon-btn plain" id="info-btn" aria-label="Información de la tienda">${icons.info}</button></div></div>
@@ -107,9 +109,10 @@
       </header>
       <nav class="chips-bar"><div class="wrap chips" id="chips">${chips()}</div></nav>
       <main class="wrap" id="store-body">${body()}</main>
-      <footer class="foot"><div class="wrap foot-in">${window.UI.logoImgs(S, "foot-logo")}<div><b>${esc(S.name)}</b>${S.address ? `<div class="muted small">${esc(S.address)}</div>` : ""}${S.schedule ? `<div class="muted small">${esc(S.schedule)}</div>` : ""}</div><div class="soc">${socials()}</div></div></footer>
+      <footer class="foot"><div class="wrap foot-in">${window.UI.logoImgs(S, "foot-logo")}<div><b>${esc(S.name)}</b>${S.address ? `<div class="muted small">${esc(S.address)}</div>` : ""}${S.schedule ? `<div class="muted small">${esc(S.schedule)}</div>` : ""}</div><div class="soc">${socials()}</div></div>
+        <div class="wrap foot-legal"><button class="link" id="legal-btn">Datos de la tienda, cambios y privacidad</button><a class="link" href="${esc(window.Tenant.base)}">Hecha con PixelPy Store, de PixelPy Studio</a></div></footer>
       <button class="cart-bar" id="cart-bar" hidden></button>
-      ${window.DB.mode === "demo" ? `<a class="admin-fab" href="#admin">Panel admin (demo)</a>` : ""}`;
+      ${window.DB.mode === "demo" && shop.open ? `<a class="admin-fab" href="${esc(window.Tenant.adminUrl(shop.slug))}">Panel de esta tienda (demo)</a>` : ""}`;
     updateCartBadge();
   }
 
@@ -150,7 +153,7 @@
     const o = off(p), e = endsIn(p), vs = variants(p);
     let qty = 1, variant = vs.length === 1 && !soldOut(p, vs[0].name) ? vs[0].name : "";
     const similar = visible().filter((x) => x.id !== p.id && (x.category_ids || []).some((c) => (p.category_ids || []).includes(c))).slice(0, 4);
-    const link = baseUrl() + "#producto-" + p.id;
+    const link = linkTo(p.id);
     const ask = `https://wa.me/${waNum()}?text=${encodeURIComponent(`Hola! Quiero consultar por: ${p.name} (${S.currency} ${num(finalPrice(p))})\n${link}`)}`;
     const m = modal(`
       <button class="icon-btn close" data-close aria-label="Cerrar">${icons.x}</button>
@@ -209,7 +212,7 @@
 
   // Imagen vertical (1080x1920) para el estado de WhatsApp: foto, nombre, precio y dirección de la tienda.
   // ---------- Destacados estilo historias ----------
-  const storySeen = () => { try { return JSON.parse(localStorage.getItem("tienda_story_seen") || "[]"); } catch (e) { return []; } };
+  const storySeen = () => read("story_seen", []);
   function openStories(start) {
     const list = visible().filter((p) => p.featured);
     if (!list.length) return;
@@ -217,14 +220,14 @@
     let i = start, t0 = 0, acc = 0, paused = false, raf = 0, holdT = 0, held = false;
     const m = modal(`<div class="stv" id="stv"></div>`, { onClose: () => { cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", vis); const sn = storySeen(); root.querySelectorAll("[data-story]").forEach((b) => b.classList.toggle("seen", sn.includes(list[Number(b.dataset.story)] && list[Number(b.dataset.story)].id))); } });
     m.el.classList.add("st-overlay");
-    const mark = (id) => { const l = storySeen(); if (!l.includes(id)) { l.push(id); localStorage.setItem("tienda_story_seen", JSON.stringify(l)); } };
+    const mark = (id) => { const l = storySeen(); if (!l.includes(id)) { l.push(id); write("story_seen", l); } };
     const render = () => {
       const p = list[i], o = off(p), out = soldOut(p), simple = !(p.variants || []).length;
       mark(p.id);
       m.q("#stv").innerHTML = `
         <div class="stv-bars">${list.map((_, k) => `<span><i style="width:${k < i ? 100 : 0}%"${k === i ? ' id="stv-cur"' : ""}></i></span>`).join("")}</div>
         <div class="stv-head">${igAvatar("igv-av")}<b>${esc(S.name)}</b><span class="stv-sub">Destacado</span><button class="stv-x" data-close aria-label="Cerrar">${icons.x}</button></div>
-        <div class="stv-media" style="--bgimg:url('${esc(safeUrl(p.images && p.images[0]) ? new URL(safeUrl(p.images[0]), location.href).href : "")}')">${img(p.images && p.images[0], p.name)}</div>
+        <div class="stv-media" style="--bgimg:url('${esc(safeUrl(p.images && p.images[0]) ? new URL(safeUrl(p.images[0]), location.href).href.replace(/['()\\]/g, (c) => "%" + c.charCodeAt(0).toString(16)) : "")}')">${img(p.images && p.images[0], p.name)}</div>
         <button class="stv-tap l" data-st="-1" aria-label="Anterior"></button><button class="stv-tap r" data-st="1" aria-label="Siguiente"></button>
         <div class="stv-info">${o ? `<span class="stv-off">${o}% OFF</span>` : ""}<h3>${esc(p.name)}</h3>
           <p class="stv-price">${o ? `<s>${money(p.price)}</s> ` : ""}<b>${money(finalPrice(p))}</b></p>
@@ -270,7 +273,7 @@
   const igHandle = () => { const m = String(S.instagram || "").match(/instagram\.com\/([A-Za-z0-9._]+)/); return m ? m[1] : (S.name || "tienda").toLowerCase().replace(/[^a-z0-9._]/g, ""); };
   const igAvatar = (cls) => `<span class="${cls}">${safeUrl(S.logo) ? `<img src="${esc(safeUrl(S.logo))}" alt="">` : esc((S.name || "?").slice(0, 1))}</span>`;
   const igAgo = (d) => { const m = Math.max(1, Math.round((Date.now() - new Date(d)) / 60000)); if (m < 60) return `hace ${m} min`; const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`; const dd = Math.round(h / 24); return dd < 7 ? `hace ${dd} ${dd === 1 ? "día" : "días"}` : new Date(d).toLocaleDateString("es-PY", { day: "numeric", month: "long" }); };
-  const igLiked = () => { try { return JSON.parse(localStorage.getItem("tienda_ig_likes") || "[]"); } catch (e) { return []; } };
+  const igLiked = () => read("ig_likes", []);
   const igCaption = (t) => esc(t).replace(/(^|\s)([#@][\wáéíóúñ.]+)/gi, '$1<span class="ig-tag">$2</span>');
 
   function openIgPost(id) {
@@ -304,10 +307,10 @@
     m.el.addEventListener("click", async (e) => {
       const nv = e.target.closest("[data-nav]"); if (nv) { go(Number(nv.dataset.nav)); return; }
       const s2 = e.target.closest("[data-sl]"); if (s2) { sl(Number(s2.dataset.sl)); return; }
-      if (e.target.closest("#igv-like")) { const x = list[i], l = igLiked(), k = l.indexOf(x.id); k < 0 ? l.push(x.id) : l.splice(k, 1); localStorage.setItem("tienda_ig_likes", JSON.stringify(l)); render(); return; }
+      if (e.target.closest("#igv-like")) { const x = list[i], l = igLiked(), k = l.indexOf(x.id); k < 0 ? l.push(x.id) : l.splice(k, 1); write("ig_likes", l); render(); return; }
       if (e.target.closest("#igv-buy")) { const x = list[i]; m.close(); openProduct(x.product_id); return; }
       if (e.target.closest("#igv-share")) {
-        const x = list[i], link = location.origin + location.pathname + (x.product_id && byId(x.product_id) && byId(x.product_id).active !== false ? "#producto-" + x.product_id : "");
+        const x = list[i], link = linkTo(x.product_id && byId(x.product_id) ? x.product_id : "");
         if (navigator.share) { try { await navigator.share({ text: (x.caption || "").slice(0, 120), url: link }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
         try { await navigator.clipboard.writeText(link); toast("Link copiado"); } catch (er) { toast("No se pudo copiar el link", true); }
       }
@@ -329,7 +332,7 @@
     const x = c.getContext("2d");
     const dark = document.documentElement.dataset.theme !== "light";
     x.fillStyle = dark ? "#000" : "#fff"; x.fillRect(0, 0, W, H);
-    const load = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+    const load = (src) => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = rej; im.src = src; });
     const ph = (p.images || []).find(safeUrl);
     if (ph) {
       const im = await load(ph); const box = 920, sc = Math.min(box / im.width, box / im.height);
@@ -339,7 +342,7 @@
     }
     const lg = dark ? S.logo : S.logo_light || S.logo;
     if (safeUrl(lg)) { try { const im = await load(lg); const w = 320, h = w * im.height / im.width; x.drawImage(im, (W - w) / 2, 60, w, h); } catch (e) {} }
-    const ink = dark ? "#fff" : "#15131f", acc = dark ? "#FEED00" : "#312682";
+    const ink = dark ? "#fff" : "#15131f", acc = (dark ? S.accent : S.accent_light) || ink;
     x.textAlign = "center"; x.fillStyle = ink; x.font = "700 64px Poppins, sans-serif";
     const words = String(p.name).split(" "); let line = "", y = 1300;
     for (const w of words) { const t = line ? line + " " + w : w; if (x.measureText(t).width > 920 && line) { x.fillText(line, W / 2, y); y += 78; line = w; } else line = t; if (y > 1460) break; }
@@ -347,7 +350,7 @@
     y += 120;
     if (off(p)) { x.fillStyle = dark ? "#a1a1aa" : "#5f5f6e"; x.font = "500 48px Poppins, sans-serif"; x.fillText(`${S.currency} ${num(p.price)}`, W / 2, y); const tw = x.measureText(`${S.currency} ${num(p.price)}`).width; x.fillRect(W / 2 - tw / 2, y - 16, tw, 4); y += 100; }
     x.fillStyle = acc; x.font = "800 96px Poppins, sans-serif"; x.fillText(`${S.currency} ${num(finalPrice(p))}`, W / 2, y);
-    x.fillStyle = ink; x.font = "500 40px Poppins, sans-serif"; x.fillText("Pedilo en " + link.replace(/^https?:\/\//, "").split("#")[0], W / 2, 1820);
+    x.fillStyle = ink; x.font = "500 40px Poppins, sans-serif"; x.fillText("Pedilo en " + linkTo("").replace(/^https?:\/\//, ""), W / 2, 1820);
     const blob = await new Promise((r) => c.toBlob(r, "image/png"));
     return new File([blob], (p.sku || "producto") + "-estado.png", { type: "image/png" });
   }
@@ -422,8 +425,7 @@
     const lines = cartLines();
     const deliv = S.delivery && S.delivery.length ? S.delivery : [{ name: "Retiro", price: 0 }];
     const pays = S.payments && S.payments.length ? S.payments : ["Efectivo"];
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem("tienda_customer") || "{}"); } catch (e) {}
+    const saved = read("customer", {});
     const body = m.q("#cart-body");
     body.innerHTML = `<form id="co" class="form">
       <button type="button" class="link" id="back">${icons.left} Volver al carrito</button>
@@ -462,7 +464,7 @@
       if (needsAddress(d) && !addr.value.trim()) { addr.setCustomValidity("Escribí la dirección de entrega"); addr.reportValidity(); return; }
       const btn = m.q("#co-send"); btn.disabled = true;
       const customer = { name: m.q("#co-name").value.trim(), phone: m.q("#co-phone").value.trim(), address: needsAddress(d) ? addr.value.trim() : "", payment: m.q("#co-pay").value, delivery: d.name };
-      try { localStorage.setItem("tienda_customer", JSON.stringify({ name: customer.name, phone: customer.phone, address: customer.address || saved.address || "" })); } catch (er) {}
+      write("customer", { name: customer.name, phone: customer.phone, address: customer.address || saved.address || "" });
       if (coupon) {
         const usage = await window.DB.couponUsage(coupon.code, customer.phone);
         T = await totals(lines, d, usage);
@@ -512,6 +514,14 @@
       <div class="soc big">${socials()}</div></div>`);
   }
 
+  function openLegal() {
+    const l = S.legal || {}, row = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : "");
+    modal(`<button class="icon-btn close" data-close aria-label="Cerrar">${icons.x}</button><div class="pad info legal"><h2>Datos de la tienda</h2>
+      ${row("Titular", l.owner)}${row("RUC", l.ruc)}${row("Domicilio", l.address)}${row("Correo", l.email)}${waNum() ? row("WhatsApp", "+" + waNum()) : ""}
+      <h3>Cambios, devoluciones y garantía</h3><p class="desc full">${esc(l.returns || "Consultá por WhatsApp antes de comprar.")}</p>
+      <h3>Tus datos</h3><p class="desc full">Tu nombre, teléfono y dirección se usan para preparar y entregar tu pedido, y los guarda ${esc(l.owner || S.name)}. Solo te escriben con novedades si marcás esa casilla, y podés pedir la baja cuando quieras. Esta página recuerda tu carrito y tus datos de envío en este dispositivo.</p></div>`);
+  }
+
   function bind() {
     root.addEventListener("click", async (e) => {
       const add = e.target.closest("[data-add]");
@@ -534,19 +544,33 @@
       if (e.target.closest("#cart-btn, #cart-bar")) openCart();
       if (e.target.closest("#search-btn")) openSearch();
       if (e.target.closest("#info-btn")) openInfo();
+      if (e.target.closest("#legal-btn")) openLegal();
     });
     root.addEventListener("keydown", (e) => { const o = e.target.closest("[data-open]"); if (o && e.key === "Enter" && e.target === o) openProduct(o.dataset.open); });
   }
 
   window.Store = {
-    async mount(el) {
+    async mount(el, ref, product) {
       root = el;
       root.className = "store";
-      [S, cats, prods, pubCoupons, igPosts] = await Promise.all([window.DB.getSettings(), window.DB.listCategories(), window.DB.listProducts(), window.DB.publicCoupons().catch(() => []), window.DB.listIgPosts().catch(() => [])]);
+      const f = await window.DB.front(ref);
+      shop = f ? f.store : {};
+      if (!f || !f.settings) {
+        document.title = f ? f.store.name : "Tienda no encontrada";
+        window.UI.applyTheme({});
+        root.innerHTML = `<div class="closed"><h1>${f ? esc(f.store.name) : "No encontramos esa tienda"}</h1><p>${f ? "Esta tienda no está disponible en este momento." : "Revisá la dirección. Puede que haya cambiado."}</p>
+          <div class="row wrap-row">${f ? `<a class="btn ghost" href="${esc(window.Tenant.adminUrl(ref))}">Es mi tienda</a>` : ""}<a class="btn" href="${esc(window.Tenant.base)}">Ir a PixelPy Studio</a></div></div>`;
+        return;
+      }
+      ({ settings: S, categories: cats, products: prods, coupons: pubCoupons, ig: igPosts } = f);
+      view = "all"; query = "";
+      cart = read("cart", []); coupon = read("coupon", null);
+      const o = (new URLSearchParams(location.search).get("o") || "").toLowerCase();
+      if (SOURCES.includes(o)) try { sessionStorage.setItem(K("src"), o); } catch (e) {}
       render();
       bind();
-      this.onHash();
+      if (product) openProduct(product);
     },
-    onHash() { const h = location.hash; if (h.startsWith("#producto-") && root) openProduct(h.slice(10)); }
+    openProduct
   };
 })();
