@@ -74,11 +74,26 @@
   // Tema: blanco (claro) o negro (oscuro). Se recuerda en el navegador; si no hay elección, sigue al sistema.
   let themeS = null;
   const getTheme = () => { try { const t = localStorage.getItem("tienda_theme"); if (t === "light" || t === "dark") return t; } catch (e) {} return matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; };
+  // Color de texto que se lee sobre un fondo (contraste WCAG).
+  const lum = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return 0; const c = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const inkOn = (h) => (lum(h) > 0.32 ? "#111111" : "#ffffff");
+  const mix = (h, to, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, "0")).join("");
+  // De un solo color elegido salen el del modo claro y el del modo oscuro, legibles sobre su fondo.
+  function brandColors(hex) {
+    let l = hex, d = hex;
+    for (let i = 0; i < 12 && lum(l) > 0.4; i++) l = mix(l, 0, 0.12);
+    for (let i = 0; i < 12 && lum(d) < 0.3; i++) d = mix(d, 255, 0.15);
+    return { accent_light: l, accent: d };
+  }
   function applyTheme(S) {
     if (S) themeS = S;
-    const t = getTheme(), s = themeS || {};
+    const t = getTheme(), s = themeS || {}, st = document.documentElement.style;
+    const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v : d);
+    const light = hex(s.accent_light, "#312682"), dark = hex(s.accent, "#FEED00"), acc = t === "light" ? light : dark;
     document.documentElement.dataset.theme = t;
-    document.documentElement.style.setProperty("--accent", t === "light" ? s.accent_light || "#312682" : s.accent || "#FEED00");
+    st.setProperty("--accent", acc); st.setProperty("--on-accent", inkOn(acc));
+    st.setProperty("--brand", light); st.setProperty("--on-brand", inkOn(light));
+    st.setProperty("--hl", dark); st.setProperty("--on-hl", inkOn(dark));
     document.querySelectorAll("[data-theme-btn]").forEach((b) => { b.innerHTML = t === "light" ? icons.moon : icons.sun; b.setAttribute("aria-label", t === "light" ? "Cambiar a modo oscuro" : "Cambiar a modo claro"); });
   }
   function toggleTheme() { try { localStorage.setItem("tienda_theme", getTheme() === "light" ? "dark" : "light"); } catch (e) {} applyTheme(); }
@@ -91,5 +106,5 @@
   };
   applyTheme();
 
-  window.UI = { esc, num, safeUrl, icons, modal, confirmDialog, toast, applyTheme, toggleTheme, themeBtn, logoImgs };
+  window.UI = { brandColors, inkOn, esc, num, safeUrl, icons, modal, confirmDialog, toast, applyTheme, toggleTheme, themeBtn, logoImgs };
 })();
